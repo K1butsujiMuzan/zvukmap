@@ -276,3 +276,28 @@ node --env-file-if-exists=.env dist/importer/musicbrainz/main.js release-group-r
 Возобновляются PAUSED и прерванные RUNNING после освобождения блокировки. SHA-256 вычисляется по всему входу даже при ограничении. XZ читается заново до подтверждённой строки. Завершённый ограниченный запуск не продолжается как полный. Новый запуск безопасно повторяет обработанные группы по MBID.
 
 Порция 1–500 строк (по умолчанию 500), сброс также при достижении 8 МиБ, одна строка до 16 МиБ. Для обычного JSONL при записи укажите `--timestamp` в UTC ISO 8601 из снимка. При импорте limit ограничивает отобранные строки, включая повторы. При редких совпадениях возможен проход до конца файла. processed = selected + invalid + withoutLocalArtists + countryFiltered. selected = inserted + updated + repeated. Счётчики кредитов и годовых ошибок независимы от количества групп. issues показывает число записанных диагностик, точные количества пропусков находятся в counters. [Политика отбора](docs/DATA_SOURCES.md#release-group-task-017a).
+
+## Потоковый импорт Recording (TASK-017B)
+
+Из backend после `npm run build`. Требуются tar.exe на Windows или bsdtar на Ubuntu, для записи — DATABASE_URL с действующей схемой и импортированными Artist. Сверьте официальный архив с SHA256SUMS выбранного снимка. По умолчанию используется `data/musicbrainz/dumps/recording.tar.xz`. Для другого пути укажите `--file`. При записи из JSONL укажите также `--timestamp` в UTC ISO 8601 из снимка.
+
+```bash
+npm run mb -- recording-analyze --limit 100
+npm run mb -- recording --limit 100 --max-lines 1000 --batch 25
+npm run mb -- recording --countries RU,BY,KZ --limit 100 --max-lines 1000
+npm run mb -- recording-report 42
+npm run mb -- recording-resume 42
+```
+
+Анализ без limit читает весь файл без записи в БД. При импорте limit ограничивает отобранные строки, включая повторы. max-lines ограничивает число обработанных исходных строк с начала запуска, включая пропуски и предыдущие порции до resume. Без него поиск редких совпадений может пройти весь архив. SHA-256 всегда требует чтения всего входного файла. Размер порции от 1 до 500, по умолчанию 500.
+
+После согласования массового запуска доступны полный проход и проход с фильтром стран. Для автономного запуска используйте Node.js из каталога backend.
+
+```bash
+node --env-file-if-exists=.env dist/importer/musicbrainz/main.js recording-all --batch 500
+node --env-file-if-exists=.env dist/importer/musicbrainz/main.js recording-all --countries RU,BY,KZ --batch 500
+```
+
+SIGINT или SIGTERM во время обработки приостанавливает запуск. Используйте ID из stderr для report и resume. Для XZ повторно читается начало потока до курсора. COMPLETED означает выполнение заданной работы. MAX_LINES и LIMIT завершают запуск без утверждения о полном проходе. Для других ограничений начните новый идемпотентный запуск. EOF относится только к конкретному входному файлу.
+
+`processed = selected + invalid + video + withoutLocalArtists + countryFiltered`. `selected = inserted + updated + repeated`. Изменение набора кредитов или ISRC также считается обновлением. В порции на один MBID приходится максимум одна вставка или одно обновление, остальные выбранные строки учитываются в repeated. conflicts считает расхождения по полям. counters.issues показывает число сохранённых примеров, report группирует их по кодам.

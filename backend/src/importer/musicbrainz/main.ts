@@ -1,3 +1,5 @@
+import { analyzeRecordings } from './recording.js';
+import { importRecordings, loadRecordings } from './recording-run.js';
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -31,12 +33,16 @@ async function main() {
       'report',
       'enrich-resume',
       'enrich-report',
+      'recording-report',
+      'recording-resume',
       'release-group-resume',
       'release-group-report',
     ].includes(command)
   ) {
     if (!url || args.length !== 1) throw new Error('INVALID_ARGUMENTS');
     const id = positive(args[0]);
+    if (command === 'recording-resume')
+      return importRecordings(url, id, cancel.signal, announce);
     if (command === 'release-group-resume')
       return importGroups(url, id, cancel.signal, announce);
     if (command === 'enrich-resume')
@@ -48,11 +54,13 @@ async function main() {
     });
     try {
       const run =
-        command === 'release-group-report'
-          ? await loadGroups(db, id)
-          : command === 'enrich-report'
-            ? await loadEnrichment(db, id)
-            : await load(db, id);
+        command === 'recording-report'
+          ? await loadRecordings(db, id)
+          : command === 'release-group-report'
+            ? await loadGroups(db, id)
+            : command === 'enrich-report'
+              ? await loadEnrichment(db, id)
+              : await load(db, id);
       const issues = await db.importIssue.groupBy({
         by: ['code'],
         where: { runId: id },
@@ -68,6 +76,7 @@ async function main() {
     options: {
       file: { type: 'string' },
       countries: { type: 'string' },
+      'max-lines': { type: 'string' },
       limit: { type: 'string' },
       all: { type: 'boolean' },
       genres: { type: 'boolean' },
@@ -77,6 +86,40 @@ async function main() {
       'area-file': { type: 'string' },
     },
   });
+  if (['recording', 'recording-all', 'recording-analyze'].includes(command)) {
+    if (v.area || v['area-file'] !== undefined || v.all || v.genres)
+      throw new Error('INVALID_ARGUMENTS');
+    const file = resolve(v.file ?? 'data/musicbrainz/dumps/recording.tar.xz');
+    const limit = v.limit === undefined ? null : positive(v.limit);
+    const maxLines =
+      v['max-lines'] === undefined ? null : positive(v['max-lines']);
+    if (command === 'recording-analyze') {
+      if (
+        v.timestamp !== undefined ||
+        v.batch !== undefined ||
+        v.countries !== undefined ||
+        maxLines !== null
+      )
+        throw new Error('INVALID_ARGUMENTS');
+      return analyzeRecordings(file, limit, cancel.signal);
+    }
+    if (!url || (command === 'recording') !== !!limit)
+      throw new Error('INVALID_ARGUMENTS');
+    return importRecordings(
+      url,
+      {
+        file,
+        limit,
+        maxLines,
+        batch: positive(v.batch ?? '500'),
+        countries: v.countries?.toUpperCase().split(',') ?? [],
+        timestamp: v.timestamp ?? null,
+      },
+      cancel.signal,
+      announce,
+    );
+  }
+  if (v['max-lines'] !== undefined) throw new Error('INVALID_ARGUMENTS');
   if (
     ['release-group', 'release-group-all', 'release-group-analyze'].includes(
       command,
