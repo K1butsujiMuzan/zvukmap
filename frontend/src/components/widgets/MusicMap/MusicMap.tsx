@@ -7,6 +7,7 @@ import { ThemeSwitch } from '@/components/ui/ThemeSwitch/ThemeSwitch'
 import type { MapPlace } from '@/shared/types/map-place'
 
 import { loadDetails, loadMap } from './data/load-map'
+import { MapControls } from './MapControls/MapControls'
 import { MapLayers } from './MapLayers'
 import { PlaceResults } from './PlaceResults'
 import { fitWorld, projectDetails, projectWorld } from './project-map'
@@ -15,16 +16,20 @@ import { useMapNavigation } from './use-map-navigation'
 
 import styles from './MusicMap.module.scss'
 
+const ZOOM_STEP = 1.45
+
 export function MusicMap() {
   const [world, setWorld] = useState<World>()
   const [details, setDetails] = useState<WorldDetails>()
   const [selected, setSelected] = useState<MapPlace>()
+  const [isMapOnly, setIsMapOnly] = useState(false)
   const [mapError, setMapError] = useState(false)
   const [detailError, setDetailError] = useState(false)
   const viewport = useRef<SVGSVGElement>(null)
   const navigation = useMapNavigation(viewport)
   const { size, view } = navigation
   const needsDetails = Boolean(size.width && view.k / fitWorld(size) >= 1.6)
+  const visibleSelection = isMapOnly ? undefined : selected
 
   useEffect(() => {
     let active = true
@@ -81,9 +86,16 @@ export function MusicMap() {
     viewport.current?.focus()
   }
 
-  function reset() {
-    setSelected(undefined)
-    navigation.resetView()
+  function handleEscape(event: KeyboardEvent<HTMLElement>) {
+    if (event.key !== 'Escape') {
+      return
+    }
+
+    if (isMapOnly) {
+      setIsMapOnly(false)
+    } else if (selected) {
+      closeResults()
+    }
   }
 
   function handleMapKey(event: KeyboardEvent<SVGSVGElement>) {
@@ -103,16 +115,13 @@ export function MusicMap() {
         break
       case '+':
       case '=':
-        navigation.zoomBy(1.45)
+        navigation.zoomBy(ZOOM_STEP)
         break
       case '-':
-        navigation.zoomBy(1 / 1.45)
+        navigation.zoomBy(1 / ZOOM_STEP)
         break
       case 'Home':
-        reset()
-        break
-      case 'Escape':
-        closeResults()
+        navigation.resetView()
         break
       default:
         return
@@ -121,11 +130,26 @@ export function MusicMap() {
   }
 
   return (
-    <main className={styles.map} data-show-results={Boolean(selected)}>
-      <div className={styles.stage}>
-        <div className={styles.themeControl}>
-          <ThemeSwitch />
-        </div>
+    <main
+      className={styles.map}
+      data-show-results={Boolean(visibleSelection)}
+      onKeyDown={handleEscape}
+    >
+      <div className={styles.stage} data-map-only={isMapOnly}>
+        {!isMapOnly && (
+          <div className={styles.themeControl}>
+            <ThemeSwitch />
+          </div>
+        )}
+        <MapControls
+          canZoomIn={navigation.canZoomIn}
+          canZoomOut={navigation.canZoomOut}
+          isMapOnly={isMapOnly}
+          onZoomIn={() => navigation.zoomBy(ZOOM_STEP)}
+          onZoomOut={() => navigation.zoomBy(1 / ZOOM_STEP)}
+          onResetView={() => navigation.resetView()}
+          onToggleMapOnly={() => setIsMapOnly((current) => !current)}
+        />
         <svg
           ref={viewport}
           className={styles.viewport}
@@ -139,13 +163,13 @@ export function MusicMap() {
           tabIndex={0}
           onKeyDown={handleMapKey}
           onClick={(event) => {
-            if (event.target === event.currentTarget) {
+            if (!isMapOnly && event.target === event.currentTarget) {
               setSelected(undefined)
             }
           }}
           onDoubleClick={(event) => {
             if (event.target === event.currentTarget) {
-              reset()
+              navigation.resetView()
             }
           }}
         >
@@ -155,8 +179,8 @@ export function MusicMap() {
               details={details}
               size={size}
               view={view}
-              selected={selected}
-              onSelect={selectPlace}
+              selected={visibleSelection}
+              onSelect={isMapOnly ? undefined : selectPlace}
             />
           )}
         </svg>
@@ -168,9 +192,11 @@ export function MusicMap() {
           </p>
         )}
       </div>
-      {selected && <PlaceResults place={selected} onClose={closeResults} />}
+      {visibleSelection && (
+        <PlaceResults place={visibleSelection} onClose={closeResults} />
+      )}
       <span className={styles.announcement} aria-live="polite">
-        {selected ? `Выбрано место: ${selected.name}` : ''}
+        {visibleSelection ? `Выбрано место: ${visibleSelection.name}` : ''}
       </span>
     </main>
   )

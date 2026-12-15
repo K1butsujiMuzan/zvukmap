@@ -21,7 +21,7 @@ type Props = {
   size: MapSize
   view: ZoomTransform
   selected?: MapPlace
-  onSelect: (place: MapPlace, bounds?: MapBounds) => void
+  onSelect?: (place: MapPlace, bounds?: MapBounds) => void
 }
 
 function overlaps(
@@ -34,13 +34,6 @@ function overlaps(
     top <= bounds[1][1] &&
     bottom >= bounds[0][1]
   )
-}
-
-function activate(event: KeyboardEvent<SVGElement>, onActivate: () => void) {
-  if (event.key === 'Enter' || event.key === ' ') {
-    event.preventDefault()
-    onActivate()
-  }
 }
 
 export function MapLayers({
@@ -160,6 +153,26 @@ export function MapLayers({
         ? world.countries.find(({ place }) => place.id === selected.id)
         : undefined
 
+  function placeControl(place: MapPlace, bounds?: MapBounds, tabIndex = 0) {
+    if (!onSelect) {
+      return { 'aria-hidden': true }
+    }
+
+    return {
+      role: 'button',
+      'aria-label': place.name,
+      'aria-pressed': selected?.id === place.id,
+      tabIndex,
+      onClick: () => onSelect(place, bounds),
+      onKeyDown: (event: KeyboardEvent<SVGElement>) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onSelect(place, bounds)
+        }
+      },
+    }
+  }
+
   return (
     <>
       <g transform={view.toString()}>
@@ -170,14 +183,7 @@ export function MapLayers({
             className={styles.country}
             d={path}
             data-country={place.id}
-            role="button"
-            aria-label={place.name}
-            aria-pressed={selected?.id === place.id}
-            tabIndex={regions.length ? -1 : 0}
-            onClick={() => onSelect(place, focusBounds)}
-            onKeyDown={(event) =>
-              activate(event, () => onSelect(place, focusBounds))
-            }
+            {...placeControl(place, focusBounds, regions.length ? -1 : 0)}
           />
         ))}
         {regions.map(({ place, path, focusBounds }) => (
@@ -186,14 +192,7 @@ export function MapLayers({
             className={styles.region}
             d={path}
             data-region={place.id}
-            role="button"
-            aria-label={place.name}
-            aria-pressed={selected?.id === place.id}
-            tabIndex={0}
-            onClick={() => onSelect(place, focusBounds)}
-            onKeyDown={(event) =>
-              activate(event, () => onSelect(place, focusBounds))
-            }
+            {...placeControl(place, focusBounds)}
           />
         ))}
         <path className={styles.lakes} d={world.lakes} aria-hidden="true" />
@@ -227,12 +226,7 @@ export function MapLayers({
             transform={`translate(${x} ${y})`}
             data-city={place.id}
             data-has-artists={important}
-            role="button"
-            aria-label={place.name}
-            aria-pressed={selected?.id === place.id}
-            tabIndex={0}
-            onClick={() => onSelect(place)}
-            onKeyDown={(event) => activate(event, () => onSelect(place))}
+            {...placeControl(place)}
           >
             <circle className={styles.markerArea} r="9" />
             <circle className={styles.markerDot} r={important ? 3.8 : 2.6} />

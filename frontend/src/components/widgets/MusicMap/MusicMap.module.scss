@@ -187,6 +187,10 @@ html:has(.map) {
   font-weight: 600;
 }
 
+.stage[data-map-only='true'] :is(.country, .region, .marker) {
+  pointer-events: none;
+}
+
 .results {
   min-inline-size: 0;
   min-block-size: 0;

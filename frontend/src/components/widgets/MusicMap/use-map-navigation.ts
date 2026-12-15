@@ -129,5 +129,16 @@ export function useMapNavigation(viewport: RefObject<SVGSVGElement | null>) {
     )
   }
 
-  return { size, view, zoomBy, panBy, resetView, focusBounds }
+  const base = fitWorld(size)
+
+  return {
+    size,
+    view,
+    zoomBy,
+    panBy,
+    resetView,
+    focusBounds,
+    canZoomIn: base > 0 && view.k < base * MAX_ZOOM,
+    canZoomOut: base > 0 && view.k > base,
+  }
 }
