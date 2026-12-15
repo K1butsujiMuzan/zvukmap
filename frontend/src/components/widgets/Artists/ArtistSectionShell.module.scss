@@ -1,6 +1,9 @@
 .shell {
   min-block-size: 100dvh;
-  padding: clamp(12px, 1.4vw, 24px);
+  padding-block: max(var(--layout-gutter), env(safe-area-inset-top))
+    var(--layout-gutter);
+  padding-inline: max(var(--layout-gutter), env(safe-area-inset-left))
+    max(var(--layout-gutter), env(safe-area-inset-right));
   color: var(--color-text);
   background:
     radial-gradient(
@@ -25,7 +28,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-block-end: 16px;
+  min-block-size: var(--section-header-height);
+  margin-block-end: var(--section-header-gap);
 }
 
 .brand {
@@ -63,7 +67,9 @@
 
 .navigation {
   position: sticky;
-  inset-block-start: 16px;
+  inset-block-start: var(--sidebar-block-start);
+  min-inline-size: 0;
+  max-inline-size: 100%;
   justify-self: start;
 }
 

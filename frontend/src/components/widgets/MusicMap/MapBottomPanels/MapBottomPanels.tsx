@@ -1,6 +1,8 @@
 import { useId, useState } from 'react'
 
 import { MapIcon } from '../MapIcon'
+import { MAP_LEVEL_LABELS, MAP_METRICS } from '../map-layer-settings'
+import type { MapLayerSettings } from '../map-layer-settings'
 
 import styles from './MapBottomPanels.module.scss'
 
@@ -8,24 +10,18 @@ type Props = {
   isHidden: boolean
   genreName?: string
   otherFilterCount: number
-  isFilteredCatalogEmpty: boolean
-  level: 'Города' | 'Регионы'
+  isLayerEmpty: boolean
+  layer: MapLayerSettings
   isGenreOverviewOpen: boolean
   onToggleGenreOverview: () => void
 }
-
-const legendItems = [
-  { style: 'city', label: 'Город' },
-  { style: 'catalogCity', label: 'Город с исполнителями' },
-  { style: 'region', label: 'Выбранный регион' },
-] as const
 
 export function MapBottomPanels({
   isHidden,
   genreName,
   otherFilterCount,
-  isFilteredCatalogEmpty,
-  level,
+  isLayerEmpty,
+  layer,
   isGenreOverviewOpen,
   onToggleGenreOverview,
 }: Props) {
@@ -36,13 +32,33 @@ export function MapBottomPanels({
     return null
   }
 
+  const metric = MAP_METRICS[layer.metric]
+  const legendItems =
+    layer.level === 'region'
+      ? [
+          {
+            style: 'regionData',
+            label: `Насыщенность заливки — число ${metric.countLabel}`,
+          },
+          { style: 'selectedRegion', label: 'Выбранный регион' },
+        ]
+      : [
+          { style: 'city', label: 'Город' },
+          {
+            style: 'catalogCity',
+            label: `Размер точки — число ${metric.countLabel}`,
+          },
+          { style: 'selectedCity', label: 'Выбранный город' },
+        ]
+
   const location = (
     <>
       <MapIcon name="location" />
       <span className={styles.locationText}>
-        {genreName ?? 'Все жанры'} · {level}
+        {genreName ?? 'Все жанры'} · {MAP_LEVEL_LABELS[layer.level]}
+        {layer.metric !== 'artists' && ` · ${metric.label}`}
         {otherFilterCount > 0 && ` · Фильтры (${otherFilterCount})`}
-        {isFilteredCatalogEmpty && ' · Нет совпадений'}
+        {isLayerEmpty && ' · Нет совпадений'}
       </span>
     </>
   )

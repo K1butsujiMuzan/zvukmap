@@ -11,7 +11,9 @@ import type {
 import { hasArtistFilters } from '@/utils/filter-artists'
 import { normalizeSearch } from '@/utils/normalize-search'
 
+import type { MapLayerSettings } from '../map-layer-settings'
 import { MapIcon } from '../MapIcon'
+import { MapLayerOptions } from '../MapLayerOptions/MapLayerOptions'
 import { MapSidebar } from '../MapSidebar/MapSidebar'
 import type { MapTool } from '../MapSidebar/MapSidebar'
 import type { World, WorldDetails } from '../project-map'
@@ -22,18 +24,26 @@ import styles from './MapSearch.module.scss'
 
 const PAGE_SIZE = 8
 
+const toolLabels = {
+  search: { panel: 'Поиск по карте', close: 'Закрыть поиск' },
+  filters: { panel: 'Фильтры карты', close: 'Закрыть фильтры' },
+  layers: { panel: 'Слои карты', close: 'Закрыть слои' },
+}
+
 type Props = {
   world?: World
   details?: WorldDetails
   artists: readonly Artist[]
   catalog?: MusicCatalog
   filters: ArtistFilters
+  layer: MapLayerSettings
   activeGenre?: MusicGenre
   activeTool?: MapTool
   isHidden: boolean
   hasError: boolean
   catalogError: boolean
   onToolChange: (tool?: MapTool) => void
+  onLayerChange: (layer: MapLayerSettings) => void
   onApplyFilters: (filters: ArtistFilters) => void
   onClearFilters: () => void
   onSelect: (result: MapSearchResult) => void
@@ -46,12 +56,14 @@ export function MapSearch({
   artists,
   catalog,
   filters,
+  layer,
   activeGenre,
   activeTool,
   isHidden,
   hasError,
   catalogError,
   onToolChange,
+  onLayerChange,
   onApplyFilters,
   onClearFilters,
   onSelect,
@@ -62,6 +74,7 @@ export function MapSearch({
   const [limit, setLimit] = useState(PAGE_SIZE)
   const searchTrigger = useRef<HTMLButtonElement>(null)
   const filterTrigger = useRef<HTMLButtonElement>(null)
+  const layerTrigger = useRef<HTMLButtonElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const resultsViewport = useRef<HTMLDivElement>(null)
   const panelId = useId()
@@ -89,8 +102,12 @@ export function MapSearch({
 
   function closePanel() {
     onToolChange(undefined)
-    const trigger = activeTool === 'filters' ? filterTrigger : searchTrigger
-    trigger.current?.focus()
+    const triggers = {
+      search: searchTrigger,
+      filters: filterTrigger,
+      layers: layerTrigger,
+    }
+    if (activeTool) triggers[activeTool].current?.focus()
   }
 
   function handleEscape(event: KeyboardEvent<HTMLElement>) {
@@ -125,6 +142,7 @@ export function MapSearch({
         panelId={panelId}
         searchTrigger={searchTrigger}
         filterTrigger={filterTrigger}
+        layerTrigger={layerTrigger}
         onToggleTool={(tool) =>
           activeTool === tool ? closePanel() : onToolChange(tool)
         }
@@ -135,46 +153,48 @@ export function MapSearch({
           className={styles.panel}
           id={panelId}
           data-tool={activeTool}
-          aria-label={
-            activeTool === 'search' ? 'Поиск по карте' : 'Фильтры карты'
-          }
+          aria-label={toolLabels[activeTool].panel}
         >
           <header className={styles.header}>
-            <h2>Поиск и фильтры</h2>
+            <h2>
+              {activeTool === 'layers' ? 'Слои карты' : 'Поиск и фильтры'}
+            </h2>
             <button
               type="button"
               className={styles.iconButton}
-              aria-label={
-                activeTool === 'search' ? 'Закрыть поиск' : 'Закрыть фильтры'
-              }
+              aria-label={toolLabels[activeTool].close}
               onClick={closePanel}
             >
               <CloseIcon />
             </button>
           </header>
 
-          <div
-            className={styles.toolTabs}
-            role="group"
-            aria-label="Инструмент карты"
-          >
-            <button
-              type="button"
-              aria-pressed={activeTool === 'search'}
-              onClick={() => onToolChange('search')}
+          {activeTool !== 'layers' && (
+            <div
+              className={styles.toolTabs}
+              role="group"
+              aria-label="Инструмент карты"
             >
-              Поиск
-            </button>
-            <button
-              type="button"
-              aria-pressed={activeTool === 'filters'}
-              onClick={() => onToolChange('filters')}
-            >
-              Фильтры
-            </button>
-          </div>
+              <button
+                type="button"
+                aria-pressed={activeTool === 'search'}
+                onClick={() => onToolChange('search')}
+              >
+                Поиск
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeTool === 'filters'}
+                onClick={() => onToolChange('filters')}
+              >
+                Фильтры
+              </button>
+            </div>
+          )}
 
-          {activeTool === 'filters' ? (
+          {activeTool === 'layers' ? (
+            <MapLayerOptions layer={layer} onChange={onLayerChange} />
+          ) : activeTool === 'filters' ? (
             <CatalogFilter
               key={JSON.stringify(filters)}
               catalog={catalog}

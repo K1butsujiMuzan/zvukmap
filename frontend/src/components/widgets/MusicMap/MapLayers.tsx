@@ -1,9 +1,10 @@
 import type { ZoomTransform } from 'd3-zoom'
-import type { KeyboardEvent } from 'react'
+import type { CSSProperties, KeyboardEvent } from 'react'
 
 import type { MapPlace } from '@/shared/types/map-place'
 
-import type { CatalogCity } from './data/catalog-geography'
+import { MAP_METRICS } from './map-layer-settings'
+import type { MapLayerCounts, MapLayerSettings } from './map-layer-settings'
 import { fitWorld } from './project-map'
 import type {
   MapBounds,
@@ -20,7 +21,8 @@ type Props = {
   details?: WorldDetails
   size: MapSize
   view: ZoomTransform
-  catalogCities: ReadonlyMap<string, CatalogCity>
+  layer: MapLayerSettings
+  layerCounts?: MapLayerCounts
   hasFilters: boolean
   selected?: MapPlace
   onSelect?: (place: MapPlace, bounds?: MapBounds) => void
@@ -43,13 +45,17 @@ export function MapLayers({
   details,
   size,
   view,
-  catalogCities,
+  layer,
+  layerCounts,
   hasFilters,
   selected,
   onSelect,
 }: Props) {
   const { width, height } = size
   const zoomLevel = view.k / fitWorld(size)
+  const isRegionLayer = layer.level === 'region'
+  const maximum = layerCounts?.maximum ?? 0
+  const selectedCityId = selected?.kind === 'city' ? selected.id : undefined
   const viewport: MapBounds = [
     view.invert([0, 0]),
     view.invert([width, height]),
@@ -57,24 +63,36 @@ export function MapLayers({
   const countries = world.countries.filter(({ bounds }) =>
     overlaps(bounds, viewport)
   )
+  const countAt = (id: string) => layerCounts?.counts.get(id) ?? 0
+  const countDescription = (count: number) =>
+    `Количество ${MAP_METRICS[layer.metric].countLabel} — ${count}`
+  const sizeForCount = (count: number) =>
+    maximum > 0 ? Math.sqrt(count / maximum) : 0
   const regions =
-    zoomLevel >= 1.65
-      ? (details?.regions.filter(({ bounds }) => overlaps(bounds, viewport)) ??
-        [])
-      : []
+    details?.regions.filter(
+      ({ bounds, place }) =>
+        (zoomLevel >= 1.65 || (isRegionLayer && countAt(place.id) > 0)) &&
+        overlaps(bounds, viewport)
+    ) ?? []
 
   const cityRank = 1 + Math.floor(Math.log2(Math.max(1, zoomLevel)) * 2.6)
-  const citySource = details?.cities ?? world.cities
+  const allCities = details?.cities ?? world.cities
+  const citySource = isRegionLayer
+    ? selectedCityId
+      ? allCities.filter(({ place }) => place.id === selectedCityId)
+      : []
+    : allCities
   const visibleCities = citySource
     .flatMap((city) => {
-      const count = catalogCities.get(city.place.id)?.count ?? 0
-      if (hasFilters && count === 0) {
+      const count = isRegionLayer ? 0 : countAt(city.place.id)
+      const isSelected = city.place.id === selectedCityId
+      if (hasFilters && count === 0 && !isSelected) {
         return []
       }
 
       if (
         !hasFilters &&
-        city.place.id !== selected?.id &&
+        !isSelected &&
         city.rank > cityRank &&
         !(count > 0 && zoomLevel >= 2.5)
       ) {
@@ -88,11 +106,8 @@ export function MapLayers({
     })
     .sort(
       (a, b) =>
-        Number(b.place.id === selected?.id) -
-          Number(a.place.id === selected?.id) ||
-        (hasFilters
-          ? b.count - a.count
-          : Number(b.count > 0) - Number(a.count > 0))
+        Number(b.place.id === selectedCityId) -
+          Number(a.place.id === selectedCityId) || b.count - a.count
     )
 
   const dots: MapPoint[] = []
@@ -149,8 +164,9 @@ export function MapLayers({
         rank <= (width >= 700 ? 3 : 2) || (zoomLevel > 2 && rank <= 5)
     ),
     ...regions.filter(
-      ({ bounds }) =>
-        zoomLevel >= 3 && (bounds[1][0] - bounds[0][0]) * view.k > 44
+      ({ bounds, place }) =>
+        (zoomLevel >= 3 || (isRegionLayer && countAt(place.id) > 0)) &&
+        (bounds[1][0] - bounds[0][0]) * view.k > 44
     ),
   ].flatMap(({ place, label }) => {
     const screen = view.apply(label)
@@ -194,18 +210,40 @@ export function MapLayers({
             className={styles.country}
             d={path}
             data-country={place.id}
-            {...placeControl(place, focusBounds, regions.length ? -1 : 0)}
+            {...placeControl(
+              place,
+              focusBounds,
+              zoomLevel >= 1.65 && regions.length ? -1 : 0
+            )}
           />
         ))}
-        {regions.map(({ place, path, focusBounds }) => (
-          <path
-            key={place.id}
-            className={styles.region}
-            d={path}
-            data-region={place.id}
-            {...placeControl(place, focusBounds)}
-          />
-        ))}
+        {regions.map(({ place, path, focusBounds }) => {
+          const count = isRegionLayer ? countAt(place.id) : 0
+          const description =
+            isRegionLayer && layerCounts ? countDescription(count) : undefined
+          const intensity = count > 0 ? 18 + 57 * sizeForCount(count) : 0
+          return (
+            <path
+              key={place.id}
+              className={styles.region}
+              d={path}
+              data-region={place.id}
+              style={
+                intensity > 0
+                  ? ({ '--region-intensity': `${intensity}%` } as CSSProperties)
+                  : undefined
+              }
+              {...placeControl(place, focusBounds)}
+              aria-description={onSelect ? description : undefined}
+            >
+              {description && (
+                <title>
+                  {place.name} · {description}
+                </title>
+              )}
+            </path>
+          )
+        })}
         <path className={styles.lakes} d={world.lakes} aria-hidden="true" />
         {selectedArea && (
           <path
@@ -230,33 +268,35 @@ export function MapLayers({
         ))}
       </g>
       <g>
-        {cities.map(({ place, count, screen: [x, y], showName }) => (
-          <g
-            key={place.id}
-            className={styles.marker}
-            transform={`translate(${x} ${y})`}
-            data-city={place.id}
-            data-has-artists={count > 0}
-            {...placeControl(place)}
-          >
-            <circle className={styles.markerArea} r="9" />
-            <circle
-              className={styles.markerDot}
-              r={
-                hasFilters
-                  ? Math.min(9, 3.8 + Math.sqrt(count) * 1.4)
-                  : count > 0
-                    ? 3.8
-                    : 2.6
-              }
-            />
-            {showName && (
-              <text className={styles.cityLabel} x="10" dy="0.35em">
-                {place.name}
-              </text>
-            )}
-          </g>
-        ))}
+        {cities.map(({ place, count, screen: [x, y], showName }) => {
+          const description =
+            !isRegionLayer && layerCounts ? countDescription(count) : undefined
+          const radius = count > 0 ? 4 + 4 * sizeForCount(count) : 2.6
+          return (
+            <g
+              key={place.id}
+              className={styles.marker}
+              transform={`translate(${x} ${y})`}
+              data-city={place.id}
+              data-has-artists={count > 0}
+              {...placeControl(place)}
+              aria-description={onSelect ? description : undefined}
+            >
+              {description && (
+                <title>
+                  {place.name} · {description}
+                </title>
+              )}
+              <circle className={styles.markerArea} r="9" />
+              <circle className={styles.markerDot} r={radius} />
+              {showName && (
+                <text className={styles.cityLabel} x="10" dy="0.35em">
+                  {place.name}
+                </text>
+              )}
+            </g>
+          )
+        })}
       </g>
     </>
   )

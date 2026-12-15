@@ -82,7 +82,11 @@ html:has(.map) {
 
   &:hover,
   &:focus-visible {
-    fill: color-mix(in srgb, var(--color-map-region), var(--color-accent) 15%);
+    fill: color-mix(
+      in srgb,
+      var(--area-fill, var(--color-map-region)),
+      var(--color-accent) 15%
+    );
     stroke: var(--color-accent);
   }
 
@@ -91,7 +95,11 @@ html:has(.map) {
   }
 
   &[aria-pressed='true'] {
-    fill: color-mix(in srgb, var(--color-map-region), var(--color-accent) 23%);
+    fill: color-mix(
+      in srgb,
+      var(--area-fill, var(--color-map-region)),
+      var(--color-accent) 23%
+    );
   }
 }
 
@@ -102,7 +110,12 @@ html:has(.map) {
 }
 
 .region {
-  fill: var(--color-map-region);
+  --area-fill: color-mix(
+    in srgb,
+    var(--color-accent) var(--region-intensity, 0%),
+    var(--color-map-region)
+  );
+  fill: var(--area-fill);
   stroke: var(--color-map-boundary);
   stroke-width: 0.76px;
 }
@@ -359,7 +372,7 @@ html:has(.map) {
 
 .status {
   position: absolute;
-  inset: auto 16px 16px;
+  inset: auto 16px 72px;
   color: var(--color-text-muted);
   text-align: center;
   pointer-events: none;
@@ -371,6 +384,10 @@ html:has(.map) {
     background: var(--color-surface);
     text-decoration: underline;
     pointer-events: auto;
+  }
+
+  @media (height <= 480px) {
+    inset-block-end: 124px;
   }
 }
 

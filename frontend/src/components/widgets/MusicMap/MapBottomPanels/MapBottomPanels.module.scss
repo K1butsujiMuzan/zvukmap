@@ -95,7 +95,7 @@
   inset-inline-start: 0;
   display: grid;
   gap: 10px;
-  inline-size: max-content;
+  inline-size: min(250px, 85dvw);
   padding: 12px;
   border: 1px solid var(--color-border);
   border-radius: 14px;
@@ -119,12 +119,33 @@
   background: var(--color-map-marker);
 
   &[data-symbol='catalogCity'] {
+    inline-size: 13px;
+    block-size: 13px;
     background: var(--color-accent);
   }
 
-  &[data-symbol='region'] {
-    border: 1px solid var(--color-accent);
+  &[data-symbol='selectedCity'] {
+    border: 1px solid var(--color-text);
+    background: var(--color-accent);
+  }
+
+  &[data-symbol='regionData'],
+  &[data-symbol='selectedRegion'] {
+    inline-size: 14px;
+    block-size: 12px;
     border-radius: 3px;
+  }
+
+  &[data-symbol='regionData'] {
+    background: color-mix(
+      in srgb,
+      var(--color-accent) 60%,
+      var(--color-map-region)
+    );
+  }
+
+  &[data-symbol='selectedRegion'] {
+    border: 1px solid var(--color-accent);
     background: color-mix(
       in srgb,
       var(--color-accent) 23%,

@@ -12,6 +12,13 @@
   --color-light-gray: #a3a3a3;
   --color-light-red: #d64244;
   --main-transition-duration: 300ms;
+  --layout-gutter: clamp(12px, 1.4vw, 24px);
+  --section-header-height: 52px;
+  --section-header-gap: 16px;
+  --sidebar-block-start: calc(
+    max(var(--layout-gutter), env(safe-area-inset-top)) +
+      var(--section-header-height) + var(--section-header-gap)
+  );
   --color-page-background: #08151c;
   --color-text: var(--color-light);
   --color-text-muted: color-mix(

@@ -7,7 +7,7 @@ import { MapIcon } from '../MapIcon'
 
 import styles from './MapSidebar.module.scss'
 
-export type MapTool = 'search' | 'filters'
+export type MapTool = 'search' | 'filters' | 'layers'
 
 type Props = {
   activeTool?: MapTool
@@ -15,6 +15,7 @@ type Props = {
   panelId: string
   searchTrigger: RefObject<HTMLButtonElement | null>
   filterTrigger: RefObject<HTMLButtonElement | null>
+  layerTrigger: RefObject<HTMLButtonElement | null>
   onToggleTool: (tool: MapTool) => void
 }
 
@@ -25,10 +26,7 @@ const mockSections = [
 
 export function SectionSidebar() {
   return (
-    <aside
-      className={`${styles.sidebar} ${styles.sectionSidebar}`}
-      aria-label="Основная навигация"
-    >
+    <aside className={styles.sidebar} aria-label="Основная навигация">
       <Sections current="artists" />
     </aside>
   )
@@ -77,6 +75,7 @@ export function MapSidebar({
   panelId,
   searchTrigger,
   filterTrigger,
+  layerTrigger,
   onToggleTool,
 }: Props) {
   return (
@@ -118,11 +117,14 @@ export function MapSidebar({
           <MapIcon name="filters" />
         </button>
         <button
+          ref={layerTrigger}
           type="button"
           className={styles.item}
-          disabled
           aria-label="Слои"
+          aria-expanded={activeTool === 'layers'}
+          aria-controls={activeTool === 'layers' ? panelId : undefined}
           title="Слои"
+          onClick={() => onToggleTool('layers')}
         >
           <MapIcon name="layers" />
         </button>
