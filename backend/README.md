@@ -25,37 +25,36 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
-## Project setup
+## Локальный запуск
 
-```bash
-$ npm install
+Установите зависимости командой `npm ci`. Для нового окружения скопируйте `.env.example` в `.env`, задайте пароль PostgreSQL и подставьте его в `DATABASE_URL` с URL-кодированием при необходимости. При повторном запуске используйте учётные данные существующего тома. Сгенерируйте `BETTER_AUTH_SECRET` командой `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` и сохраните его в `.env`.
+
+```text
+docker compose up -d --wait postgres
+npm run db:deploy
+npm run db:status
+npm run db:generate
+npm run start:dev
 ```
 
-## Compile and run the project
+С настройками из шаблона `GET http://127.0.0.1:5000/api/health` возвращает `200` и `{ "status": "ok" }`. Swagger открывается по `http://127.0.0.1:5000/api/docs`. Запросы авторизации и требования к cookies описаны в [API.md](docs/API.md).
 
-```bash
-# development
-$ npm run start
+## Проверки
 
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+```text
+npm run typecheck
+npm run build
+npm run lint
+npm test
 ```
 
-## Run tests
+Для E2E один раз создайте отдельную базу в локальном Compose.
 
-```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+```sh
+docker compose exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" music_map_e2e'
 ```
+
+Задайте `E2E_DATABASE_URL` в `.env` или в окружении. Для того же контейнера используйте учётные данные `DATABASE_URL` и замените имя базы в URL на `music_map_e2e`. `npm run test:e2e` применяет имеющиеся миграции к тестовой БД и запускает HTTP-приложение с реальными настройками bootstrap. Каждый запуск создаёт тестового пользователя с уникальным адресом в выделенной БД.
 
 ## Deployment
 
@@ -85,17 +84,7 @@ In production applications, observability is essential for understanding how you
 - **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
 - **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
 
-This project is already instrumented. To connect it, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
-```
-
-It writes the app key and secret into `.env` and makes every `nest start` script (`start`, `start:dev`, `start:debug`) load it. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
-
-Or do it by hand: create an application and an API key at [observe.nestjs.com](https://observe.nestjs.com), and set the pair as `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment the app runs in.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
+Модуль Observe в текущем HTTP-bootstrap не подключён.
 
 ## Resources
 

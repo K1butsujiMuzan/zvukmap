@@ -42,18 +42,13 @@ export class AuthService {
         enabled: true,
       },
 
-      trustedOrigins: [...this.appSettings.corsOrigins, this.authSettings.url],
+      trustedOrigins: this.appSettings.corsOrigins,
+      // Better Auth skips origin checks by default in NODE_ENV=test.
+      advanced: { disableOriginCheck: false },
 
       socialProviders: {
-        google: {
-          clientId: this.authProvidersSettings.googleId,
-          clientSecret: this.authProvidersSettings.googleSecret,
-        },
-
-        github: {
-          clientId: this.authProvidersSettings.githubId,
-          clientSecret: this.authProvidersSettings.githubSecret,
-        },
+        google: this.authProvidersSettings.google,
+        github: this.authProvidersSettings.github,
       },
 
       plugins: [

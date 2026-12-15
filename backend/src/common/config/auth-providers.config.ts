@@ -1,10 +1,18 @@
 import { registerAs } from '@nestjs/config';
-import { getRequiredEnv } from './env.utils.js';
+
+function oauthCredentials(clientId?: string, clientSecret?: string) {
+  const id = clientId?.trim();
+  const secret = clientSecret?.trim();
+  return id && secret ? { clientId: id, clientSecret: secret } : undefined;
+}
 
 export default registerAs('authProviders', () => ({
-  googleId: getRequiredEnv('GOOGLE_CLIENT_ID'),
-  googleSecret: getRequiredEnv('GOOGLE_CLIENT_SECRET'),
-
-  githubId: getRequiredEnv('GITHUB_CLIENT_ID'),
-  githubSecret: getRequiredEnv('GITHUB_CLIENT_SECRET'),
+  google: oauthCredentials(
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_CLIENT_SECRET,
+  ),
+  github: oauthCredentials(
+    process.env.GITHUB_CLIENT_ID,
+    process.env.GITHUB_CLIENT_SECRET,
+  ),
 }));

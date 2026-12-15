@@ -39,28 +39,14 @@ export const envSchema = z.object({
 
   DATABASE_URL: urlSchema,
 
-  POSTGRES_USER: requiredStringSchema,
-  POSTGRES_PASSWORD: requiredStringSchema,
-  POSTGRES_DB: requiredStringSchema,
-
   BETTER_AUTH_SECRET: z
     .string()
     .min(32, 'Secret must contain at least 32 characters'),
 
   BETTER_AUTH_URL: urlSchema,
 
-  GOOGLE_CLIENT_ID: requiredStringSchema,
-  GOOGLE_CLIENT_SECRET: requiredStringSchema,
-
-  GITHUB_CLIENT_ID: requiredStringSchema,
-  GITHUB_CLIENT_SECRET: requiredStringSchema,
-
-  EMAIL_HOST: requiredStringSchema,
   EMAIL_PORT: portSchema.default(465),
   EMAIL_SECURE: booleanSchema.default(true),
-  EMAIL_USER: requiredStringSchema,
-  EMAIL_PASSWORD: requiredStringSchema,
-  EMAIL_FROM: requiredStringSchema,
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;
