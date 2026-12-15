@@ -4,4 +4,6 @@
 
 Страны используют ключи `ADM0_A3`, города — `NE_ID`. Для регионов используются ключи `adm1_code`, а для регионов России — коды ISO. В исходнике Natural Earth коды Москвы и Московской области переставлены. В карте сохранены `RU-MOW` для Москвы и `RU-MOS` для Московской области.
 
-Начальный каталог в `artists.ts` содержит проверочные примеры. Источники географической привязки — [Ария](https://www.km.ru/muzyka/encyclopedia/ariya), [Дайте танк (!)](https://i-m-i.ru/profiles/dayte-tank), [Мумий Тролль](https://mumiytroll.com/about) и [The Beatles](https://music.apple.com/gb/artist/136975).
+Карта получает каталог через `getMusicCatalog` из `src/services/music-catalog`. Текущий источник — локальный `mock-catalog.ts`. При подключении API точку загрузки можно заменить в этом сервисе. Связь с геоданными идёт по стабильным идентификаторам города, региона и страны.
+
+Источники географической привязки исполнителей — [Ария](https://www.km.ru/muzyka/encyclopedia/ariya), [Дайте танк (!)](https://i-m-i.ru/profiles/dayte-tank), [Мумий Тролль](https://mumiytroll.com/about) и [The Beatles](https://music.apple.com/gb/artist/136975).

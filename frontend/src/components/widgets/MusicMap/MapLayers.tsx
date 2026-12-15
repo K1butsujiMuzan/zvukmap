@@ -3,7 +3,7 @@ import type { KeyboardEvent } from 'react'
 
 import type { MapPlace } from '@/shared/types/map-place'
 
-import { citiesWithArtists } from './data/artists'
+import type { CatalogCity } from './data/catalog-geography'
 import { fitWorld } from './project-map'
 import type {
   MapBounds,
@@ -20,8 +20,10 @@ type Props = {
   details?: WorldDetails
   size: MapSize
   view: ZoomTransform
+  catalogCities: ReadonlyMap<string, CatalogCity>
+  hasGenreFilter: boolean
   selected?: MapPlace
-  onSelect: (place: MapPlace, bounds?: MapBounds) => void
+  onSelect?: (place: MapPlace, bounds?: MapBounds) => void
 }
 
 function overlaps(
@@ -36,18 +38,13 @@ function overlaps(
   )
 }
 
-function activate(event: KeyboardEvent<SVGElement>, onActivate: () => void) {
-  if (event.key === 'Enter' || event.key === ' ') {
-    event.preventDefault()
-    onActivate()
-  }
-}
-
 export function MapLayers({
   world,
   details,
   size,
   view,
+  catalogCities,
+  hasGenreFilter,
   selected,
   onSelect,
 }: Props) {
@@ -70,25 +67,32 @@ export function MapLayers({
   const citySource = details?.cities ?? world.cities
   const visibleCities = citySource
     .flatMap((city) => {
-      const important = citiesWithArtists.has(city.place.id)
+      const count = catalogCities.get(city.place.id)?.count ?? 0
+      if (hasGenreFilter && count === 0) {
+        return []
+      }
+
       if (
+        !hasGenreFilter &&
         city.place.id !== selected?.id &&
         city.rank > cityRank &&
-        !(important && zoomLevel >= 2.5)
+        !(count > 0 && zoomLevel >= 2.5)
       ) {
         return []
       }
 
       const [x, y] = view.apply(city.position)
       return x >= 8 && x <= width - 8 && y >= 8 && y <= height - 8
-        ? [{ ...city, important, screen: [x, y] as MapPoint }]
+        ? [{ ...city, count, screen: [x, y] as MapPoint }]
         : []
     })
     .sort(
       (a, b) =>
         Number(b.place.id === selected?.id) -
           Number(a.place.id === selected?.id) ||
-        Number(b.important) - Number(a.important)
+        (hasGenreFilter
+          ? b.count - a.count
+          : Number(b.count > 0) - Number(a.count > 0))
     )
 
   const dots: MapPoint[] = []
@@ -160,6 +164,26 @@ export function MapLayers({
         ? world.countries.find(({ place }) => place.id === selected.id)
         : undefined
 
+  function placeControl(place: MapPlace, bounds?: MapBounds, tabIndex = 0) {
+    if (!onSelect) {
+      return { 'aria-hidden': true }
+    }
+
+    return {
+      role: 'button',
+      'aria-label': place.name,
+      'aria-pressed': selected?.id === place.id,
+      tabIndex,
+      onClick: () => onSelect(place, bounds),
+      onKeyDown: (event: KeyboardEvent<SVGElement>) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onSelect(place, bounds)
+        }
+      },
+    }
+  }
+
   return (
     <>
       <g transform={view.toString()}>
@@ -170,14 +194,7 @@ export function MapLayers({
             className={styles.country}
             d={path}
             data-country={place.id}
-            role="button"
-            aria-label={place.name}
-            aria-pressed={selected?.id === place.id}
-            tabIndex={regions.length ? -1 : 0}
-            onClick={() => onSelect(place, focusBounds)}
-            onKeyDown={(event) =>
-              activate(event, () => onSelect(place, focusBounds))
-            }
+            {...placeControl(place, focusBounds, regions.length ? -1 : 0)}
           />
         ))}
         {regions.map(({ place, path, focusBounds }) => (
@@ -186,14 +203,7 @@ export function MapLayers({
             className={styles.region}
             d={path}
             data-region={place.id}
-            role="button"
-            aria-label={place.name}
-            aria-pressed={selected?.id === place.id}
-            tabIndex={0}
-            onClick={() => onSelect(place, focusBounds)}
-            onKeyDown={(event) =>
-              activate(event, () => onSelect(place, focusBounds))
-            }
+            {...placeControl(place, focusBounds)}
           />
         ))}
         <path className={styles.lakes} d={world.lakes} aria-hidden="true" />
@@ -220,22 +230,26 @@ export function MapLayers({
         ))}
       </g>
       <g>
-        {cities.map(({ place, important, screen: [x, y], showName }) => (
+        {cities.map(({ place, count, screen: [x, y], showName }) => (
           <g
             key={place.id}
             className={styles.marker}
             transform={`translate(${x} ${y})`}
             data-city={place.id}
-            data-has-artists={important}
-            role="button"
-            aria-label={place.name}
-            aria-pressed={selected?.id === place.id}
-            tabIndex={0}
-            onClick={() => onSelect(place)}
-            onKeyDown={(event) => activate(event, () => onSelect(place))}
+            data-has-artists={count > 0}
+            {...placeControl(place)}
           >
             <circle className={styles.markerArea} r="9" />
-            <circle className={styles.markerDot} r={important ? 3.8 : 2.6} />
+            <circle
+              className={styles.markerDot}
+              r={
+                hasGenreFilter
+                  ? Math.min(9, 3.8 + Math.sqrt(count) * 1.4)
+                  : count > 0
+                    ? 3.8
+                    : 2.6
+              }
+            />
             {showName && (
               <text className={styles.cityLabel} x="10" dy="0.35em">
                 {place.name}
