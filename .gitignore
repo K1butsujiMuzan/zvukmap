@@ -1,3 +1,4 @@
+
 # Dependencies
 **/node_modules/
 
@@ -27,7 +28,7 @@
 **/temp/
 
 # IDE and OS
-.idea/
+**/.idea/
 .DS_Store
 Thumbs.db
 
@@ -39,3 +40,10 @@ Thumbs.db
 
 # MusicBrainz dumps
 /backend/data/musicbrainz/dumps/
+
+# Local agent instructions
+/AGENTS.md
+/frontend/**/AGENTS.md
+
+# Backend agent instructions must be tracked
+!/backend/AGENTS.md

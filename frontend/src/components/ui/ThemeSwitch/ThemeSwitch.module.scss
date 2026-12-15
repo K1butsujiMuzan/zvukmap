@@ -1,0 +1,76 @@
+.track {
+  position: relative;
+  display: block;
+  inline-size: 72px;
+  block-size: 40px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-accent) 15%, var(--color-surface));
+  transition:
+    background-color var(--main-transition-duration),
+    border-color var(--main-transition-duration);
+
+  &:has(.input:focus-visible) {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+
+  &:has(.input:hover) {
+    border-color: var(--color-accent);
+  }
+}
+
+.input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.thumb {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-start: 4px;
+  display: grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: 50%;
+  color: var(--color-dark);
+  background: var(--color-light-cyan);
+  transition:
+    transform var(--main-transition-duration) ease-in-out,
+    background-color var(--main-transition-duration);
+
+  svg {
+    grid-area: 1 / 1;
+    inline-size: 17px;
+    block-size: 17px;
+    stroke: currentcolor;
+    stroke-width: 1.8px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: opacity var(--main-transition-duration);
+  }
+}
+
+.moon {
+  opacity: 0;
+}
+
+.input:checked + .thumb {
+  background: var(--color-cyan);
+  transform: translateX(32px);
+
+  .sun {
+    opacity: 0;
+  }
+
+  .moon {
+    opacity: 1;
+  }
+}

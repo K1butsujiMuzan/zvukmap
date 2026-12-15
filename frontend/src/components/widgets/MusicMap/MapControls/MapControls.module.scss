@@ -1,0 +1,53 @@
+.controls {
+  position: absolute;
+  z-index: 1;
+  inset-block-end: max(16px, env(safe-area-inset-bottom));
+  inset-inline-end: max(16px, env(safe-area-inset-right));
+  display: grid;
+  gap: 8px;
+
+  button {
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    color: var(--color-text);
+    background: var(--color-surface);
+    transition:
+      color var(--main-transition-duration),
+      border-color var(--main-transition-duration),
+      background-color var(--main-transition-duration);
+
+    &:hover:enabled {
+      border-color: var(--color-accent);
+      color: var(--color-accent);
+      background: var(--color-surface-raised);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 3px;
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  svg {
+    inline-size: 21px;
+    block-size: 21px;
+    stroke: currentcolor;
+    stroke-width: 1.7px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  @media (height <= 480px) {
+    grid-auto-flow: column;
+  }
+}

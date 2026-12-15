@@ -1,0 +1,68 @@
+import type { Artist, MusicGenre } from '@/shared/types/music-catalog'
+
+import {
+  CatalogCityRanking,
+  CatalogTotals,
+} from '../CatalogSummary/CatalogSummary'
+import type { CatalogCity } from '../data/catalog-geography'
+
+import mapStyles from '../MusicMap.module.scss'
+import styles from '../CatalogSummary/CatalogSummary.module.scss'
+
+export function GenreResults({
+  genre,
+  artists,
+  cities,
+  onSelectCity,
+  onClear,
+  onClose,
+}: {
+  genre: MusicGenre
+  artists: readonly Artist[]
+  cities: ReadonlyMap<string, CatalogCity>
+  onSelectCity: (city: CatalogCity) => void
+  onClear: () => void
+  onClose: () => void
+}) {
+  return (
+    <aside className={mapStyles.results} aria-label="География жанра">
+      <header className={mapStyles.resultsHeader}>
+        <div>
+          <p className={mapStyles.placeKind}>География жанра</p>
+          <h1 className={mapStyles.placeName}>{genre.name}</h1>
+        </div>
+        <button
+          type="button"
+          className={mapStyles.close}
+          aria-label="Закрыть географию жанра"
+          onClick={onClose}
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </header>
+
+      <CatalogTotals artists={artists.length} cities={cities.size} />
+
+      <h2 className={mapStyles.resultsTitle}>Города по числу групп</h2>
+      {cities.size ? (
+        <CatalogCityRanking cities={cities} onSelectCity={onSelectCity} />
+      ) : (
+        <p className={mapStyles.empty}>
+          В каталоге пока нет групп этого жанра.
+        </p>
+      )}
+
+      <button type="button" className={styles.action} onClick={onClear}>
+        Сбросить фильтр
+      </button>
+    </aside>
+  )
+}
