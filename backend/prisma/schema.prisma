@@ -95,6 +95,14 @@ model DataSource {
   aliases     GeoAlias[]
   externalIds GeoExternalId[]
 
+  artists           Artist[]
+  artistAliases     ArtistAlias[]
+  genres            Genre[]
+  genreTerms        GenreTerm[]
+  artistGeos        ArtistGeo[]
+  artistExternalIds ArtistExternalId[]
+  importScopes      ImportScope[]
+
   @@map("data_source")
 }
 
@@ -125,6 +133,8 @@ model GeoArea {
   regionCities   GeoArea[]       @relation("GeoAreaRegion")
   aliases        GeoAlias[]
   externalIds    GeoExternalId[]
+  artistLinks    ArtistGeo[]
+  importScopes   ImportScope[]
 
   @@unique([kind, mapId])
   @@unique([id, kind])
@@ -164,4 +174,171 @@ model GeoExternalId {
   @@id([sourceCode, namespace, externalId])
   @@index([areaId])
   @@map("geo_external_id")
+}
+
+model Artist {
+  id             Int                @id @default(autoincrement())
+  kind           String?
+  name           String
+  nameKey        String             @map("name_key")
+  disambiguation String?
+  activeFromYear Int?               @map("active_from_year") @db.SmallInt
+  activeToYear   Int?               @map("active_to_year") @db.SmallInt
+  sourceCode     String             @map("source_code")
+  observedAt     DateTime           @map("observed_at") @db.Timestamptz(6)
+  source         DataSource         @relation(fields: [sourceCode], references: [code], onDelete: Restrict, onUpdate: NoAction)
+  aliases        ArtistAlias[]
+  genres         ArtistGenre[]
+  geography      ArtistGeo[]
+  externalIds    ArtistExternalId[]
+
+  @@index([nameKey, id])
+  @@map("artist")
+}
+
+model ArtistAlias {
+  artistId   Int        @map("artist_id")
+  alias      String
+  nameKey    String     @map("name_key")
+  locale     String?
+  sourceCode String     @map("source_code")
+  observedAt DateTime   @map("observed_at") @db.Timestamptz(6)
+  artist     Artist     @relation(fields: [artistId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  source     DataSource @relation(fields: [sourceCode], references: [code], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([artistId, sourceCode, alias])
+  @@map("artist_alias")
+}
+
+model Genre {
+  id         Int         @id @default(autoincrement())
+  code       String
+  name       String
+  sourceCode String      @map("source_code")
+  observedAt DateTime    @map("observed_at") @db.Timestamptz(6)
+  source     DataSource  @relation(fields: [sourceCode], references: [code], onDelete: Restrict, onUpdate: NoAction)
+  terms      GenreTerm[]
+
+  @@unique([code])
+  @@map("genre")
+}
+
+model GenreTerm {
+  termKey    String        @map("term_key")
+  label      String
+  genreId    Int           @map("genre_id")
+  sourceCode String        @map("source_code")
+  observedAt DateTime      @map("observed_at") @db.Timestamptz(6)
+  genre      Genre         @relation(fields: [genreId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  source     DataSource    @relation(fields: [sourceCode], references: [code], onDelete: Restrict, onUpdate: NoAction)
+  artists    ArtistGenre[]
+
+  @@id([sourceCode, termKey])
+  @@index([genreId])
+  @@map("genre_term")
+}
+
+model ArtistGenre {
+  artistId   Int       @map("artist_id")
+  sourceCode String    @map("source_code")
+  termKey    String    @map("term_key")
+  observedAt DateTime  @map("observed_at") @db.Timestamptz(6)
+  artist     Artist    @relation(fields: [artistId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  term       GenreTerm @relation(fields: [sourceCode, termKey], references: [sourceCode, termKey], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([artistId, sourceCode, termKey])
+  @@index([sourceCode, termKey, artistId])
+  @@map("artist_genre")
+}
+
+model ArtistGeo {
+  artistId    Int        @map("artist_id")
+  areaId      Int        @map("area_id")
+  kind        String
+  evidenceKey String     @map("evidence_key")
+  evidenceRef String     @map("evidence_ref")
+  sourceCode  String     @map("source_code")
+  observedAt  DateTime   @map("observed_at") @db.Timestamptz(6)
+  artist      Artist     @relation(fields: [artistId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  area        GeoArea    @relation(fields: [areaId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  source      DataSource @relation(fields: [sourceCode], references: [code], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([artistId, sourceCode, evidenceKey])
+  @@index([areaId, kind, artistId])
+  @@map("artist_geo")
+}
+
+model ArtistExternalId {
+  artistId    Int        @map("artist_id")
+  namespace   String
+  externalId  String     @map("external_id")
+  method      String
+  evidenceRef String     @map("evidence_ref")
+  confirmedAt DateTime   @map("confirmed_at") @db.Timestamptz(6)
+  sourceCode  String     @map("source_code")
+  observedAt  DateTime   @map("observed_at") @db.Timestamptz(6)
+  artist      Artist     @relation(fields: [artistId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  source      DataSource @relation(fields: [sourceCode], references: [code], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([sourceCode, namespace, externalId])
+  @@index([artistId])
+  @@map("artist_external_id")
+}
+
+model ImportRun {
+  id           Int           @id @default(autoincrement())
+  kind         String
+  state        String
+  params       Json
+  rulesVersion String        @map("rules_version")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  startedAt    DateTime?     @map("started_at") @db.Timestamptz(6)
+  updatedAt    DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
+  finishedAt   DateTime?     @map("finished_at") @db.Timestamptz(6)
+  stopCode     String?       @map("stop_code")
+  scopes       ImportScope[]
+
+  @@index([state, createdAt(sort: Desc), id])
+  @@map("import_run")
+}
+
+model ImportScope {
+  runId              Int           @map("run_id")
+  ordinal            Int
+  scopeKey           String        @map("scope_key")
+  sourceCode         String        @map("source_code")
+  areaId             Int?          @map("area_id")
+  state              String
+  inputSnapshot      String?       @map("input_snapshot")
+  cursor             Json?
+  counters           Json          @default("{}")
+  coverageKey        String?       @map("coverage_key")
+  coverageVerifiedAt DateTime?     @map("coverage_verified_at") @db.Timestamptz(6)
+  updatedAt          DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
+  run                ImportRun     @relation(fields: [runId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  source             DataSource    @relation(fields: [sourceCode], references: [code], onDelete: Restrict, onUpdate: NoAction)
+  area               GeoArea?      @relation(fields: [areaId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  issues             ImportIssue[]
+
+  @@id([runId, ordinal])
+  @@unique([runId, scopeKey])
+  @@map("import_scope")
+}
+
+model ImportIssue {
+  runId        Int         @map("run_id")
+  scopeOrdinal Int         @map("scope_ordinal")
+  itemKey      String      @map("item_key")
+  stage        String
+  code         String
+  state        String      @default("OPEN")
+  details      Json
+  firstSeenAt  DateTime    @map("first_seen_at") @db.Timestamptz(6)
+  lastSeenAt   DateTime    @map("last_seen_at") @db.Timestamptz(6)
+  resolvedAt   DateTime?   @map("resolved_at") @db.Timestamptz(6)
+  scope        ImportScope @relation(fields: [runId, scopeOrdinal], references: [runId, ordinal], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([runId, scopeOrdinal, itemKey, stage, code])
+  @@index([state, lastSeenAt(sort: Desc), runId])
+  @@map("import_issue")
 }
