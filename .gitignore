@@ -36,3 +36,6 @@ Thumbs.db
 
 # TypeScript build cache
 **/*.tsbuildinfo
+
+# MusicBrainz dumps
+/backend/data/musicbrainz/dumps/

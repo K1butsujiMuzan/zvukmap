@@ -1,3 +1,4 @@
+import { importLockKey } from '../session.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -16,7 +17,7 @@ const batchSize = 500;
 const transactionTimeout = 60_000;
 
 // All writing import commands must use this database-wide namespace (ADR-006).
-export const importLockKey = 0x4d555349434d4150n;
+export { importLockKey };
 
 // Explicit map-to-ISO correspondences in DATA_SOURCES.md §4.7.
 const isoCountries = new Map([

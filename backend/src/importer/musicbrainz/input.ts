@@ -1,0 +1,155 @@
+import { spawn, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { artistSchema } from '../../integrations/musicbrainz/dto.js';
+import { normalizeArtist } from '../../integrations/musicbrainz/normalize.js';
+
+const tar = process.platform === 'win32' ? 'tar.exe' : 'bsdtar';
+export async function identity(file: string) {
+  const s = await stat(file);
+  if (!s.isFile()) throw new Error('INVALID_FILE');
+  return [s.dev, s.ino, s.size, s.mtimeMs, s.ctimeMs].join('/');
+}
+export async function snapshot(file: string, signal: AbortSignal) {
+  const before = await identity(file);
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file, { signal }))
+    hash.update(chunk as Buffer);
+  let metadata = null;
+  if (file.endsWith('.tar.xz')) {
+    const { stdout } = await promisify(execFile)(
+      tar,
+      [
+        '-xOqf',
+        resolve(file),
+        'TIMESTAMP',
+        'REPLICATION_SEQUENCE',
+        'SCHEMA_SEQUENCE',
+      ],
+      { signal, maxBuffer: 1024 },
+    );
+    const match =
+      /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?\+00)\r?\n(\d+)\r?\n(\d+)$/.exec(
+        stdout.trim(),
+      );
+    if (!match || !Number.isFinite(Date.parse(match[1])))
+      throw new Error('INVALID_METADATA');
+    metadata = { timestamp: match[1], replication: match[2], schema: match[3] };
+  }
+  if (before !== (await identity(file))) throw new Error('INPUT_CHANGED');
+  return { before, sha256: hash.digest('hex'), metadata };
+}
+
+async function* bytes(
+  file: string,
+  entity: 'artist' | 'area',
+  signal: AbortSignal,
+) {
+  if (!file.endsWith('.tar.xz')) {
+    yield* createReadStream(file, { signal }) as AsyncIterable<Buffer>;
+    return;
+  }
+  signal.throwIfAborted();
+  const child = spawn(tar, ['-xOqf', resolve(file), 'mbdump/' + entity], {
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  const closed = new Promise<boolean>((done) => {
+    child.once('error', () => done(false));
+    child.once('close', (code) => done(code === 0));
+  });
+  const stop = () => {
+    child.kill();
+  };
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    yield* child.stdout as AsyncIterable<Buffer>;
+    signal.throwIfAborted();
+    if (!(await closed)) throw new Error('ARCHIVE_ERROR');
+  } finally {
+    signal.removeEventListener('abort', stop);
+    child.stdout.destroy();
+    if (child.exitCode === null) stop();
+    await closed;
+  }
+}
+
+const maxLine = 16 * 1024 * 1024;
+export async function* lines(
+  file: string,
+  signal: AbortSignal,
+  entity: 'artist' | 'area' = 'artist',
+) {
+  let pieces: Buffer[] = [];
+  let size = 0;
+  const decoder = new TextDecoder('utf8', { fatal: true });
+  function decode() {
+    if (size > maxLine) return null;
+    try {
+      return decoder.decode(Buffer.concat(pieces, size));
+    } catch {
+      return null;
+    }
+  }
+  for await (const chunk of bytes(file, entity, signal)) {
+    let start = 0;
+    while (start < chunk.length) {
+      signal.throwIfAborted();
+      const end = chunk.indexOf(10, start);
+      const part = chunk.subarray(start, end === -1 ? undefined : end);
+      size += part.length;
+      if (size <= maxLine) pieces.push(part);
+      if (end === -1) break;
+      yield decode();
+      size = 0;
+      pieces = [];
+      start = end + 1;
+    }
+  }
+  if (size) yield decode();
+}
+
+const basic = artistSchema.omit({ tags: true, genres: true }).extend({
+  relations: artistSchema.shape.relations
+    .unwrap()
+    .unwrap()
+    .element.pick({
+      type: true,
+      direction: true,
+      'target-type': true,
+      artist: true,
+    })
+    .array()
+    .nullish(),
+});
+export function parseArtist(line: string | null) {
+  if (line === null) return 'INVALID_ENCODING_OR_SIZE';
+  let value: unknown;
+  try {
+    value = JSON.parse(line);
+  } catch {
+    return 'INVALID_JSON';
+  }
+  const parsed = basic.safeParse(value);
+  if (!parsed.success) return 'INVALID_ARTIST';
+  const a = normalizeArtist(parsed.data);
+  if (
+    [
+      a.name,
+      a.disambiguation,
+      ...(a.aliases ?? []).flatMap((x) => [x.name, x.locale]),
+    ].some(
+      (s) =>
+        s?.includes('\0') ||
+        (s && Buffer.byteLength(nameKey(s)) > 1024) ||
+        (s && Buffer.byteLength(s) > 1024),
+    )
+  )
+    return 'INVALID_TEXT';
+  return a;
+}
+export function nameKey(s: string) {
+  return s.normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase();
+}

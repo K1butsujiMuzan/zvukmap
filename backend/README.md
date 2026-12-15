@@ -56,6 +56,27 @@ CLI читает три файла из `data/geography` и подключает
 
 Правила сопоставления, подтверждённое соответствие `SSD` → `SDS` и список оставшихся кодов описаны в документации источников. Публичное использование данных требует подтверждения их происхождения и лицензий. [DATA_SOURCES.md](docs/DATA_SOURCES.md#4-geographic-data)
 
+## Клиент MusicBrainz
+
+Клиент для будущего CLI находится в `src/integrations/musicbrainz/client.ts`. При создании передайте User-Agent в формате `MusicMap/0.0.1 (contact@example.org)` с действующим публичным email или URL для связи. Таймаут одной попытки по умолчанию 10 секунд, разрешены два повтора. Все экземпляры делят лимит процесса. Параметр `signal` отменяет запрос и ожидание. Для страниц он передаётся в параметрах пагинации, для карточки и территории — вторым аргументом.
+
+Для ручной проверки выполните `npm run build` и следующую команду PowerShell, подставив действующий контакт.
+
+```powershell
+$env:MUSICBRAINZ_USER_AGENT = 'MusicMap/0.0.1 (contact@example.org)'
+@'
+import { MusicBrainzClient } from './dist/integrations/musicbrainz/client.js';
+const client = new MusicBrainzClient({
+  userAgent: process.env.MUSICBRAINZ_USER_AGENT,
+  maxRetries: 0,
+});
+const { total, items, nextOffset } = await client.searchArtistsByCountry('RU', { limit: 5 });
+console.log({ total, received: items.length, nextOffset });
+'@ | node --input-type=module
+```
+
+Ожидается до пяти записей и следующее смещение для доступной страницы. Поля, ограничения и результаты живой проверки описаны в [DATA_SOURCES.md](docs/DATA_SOURCES.md#5-musicbrainz).
+
 ## Проверки
 
 ```text
@@ -130,3 +151,32 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+## Потоковый импорт MusicBrainz
+
+Из backend после установки зависимостей выполнить `npm run build`. Для архивов нужен системный tar.exe с XZ на Windows или bsdtar из libarchive-tools на Ubuntu. Импорт и отчёт используют DATABASE_URL с применёнными миграциями. Проверить целевую БД до записи. Для анализа БД не нужна.
+
+Команды одинаковы в PowerShell и Linux. При запрете npm.ps1 в PowerShell используйте npm.cmd. Каждая строка ниже — отдельная команда.
+
+```sh
+npm run mb -- analyze --limit 50
+npm run mb -- analyze --area --limit 10
+npm run mb -- analyze --area --file data/musicbrainz/dumps/mbdump/area --limit 10
+npm run mb -- import --limit 50 --batch 10
+npm run mb -- import --countries RU --limit 20
+npm run mb -- import --countries RU,KZ --limit 20
+npm run mb -- import --file data/musicbrainz/dumps/mbdump/artist --timestamp 2026-12-12T01:31:52.589730Z --limit 20
+npm run mb -- report 16
+npm run mb -- resume 16
+```
+
+Подставить выведенный runId вместо 16. Для resume подходит только PAUSED или оставшийся после сбоя RUNNING. Ctrl+C останавливает чтение. При потере соединения запустить resume отдельно. Сохраните исходный файл по тому же пути без изменений. Для распакованного Artist укажите реальное время снимка UTC. В архиве оно читается автоматически. Оба режима заново вычисляют SHA-256 и дочитывают поток до последней зафиксированной строки. Проверяйте хеш скачанного архива по SHA256SUMS поставщика до работы.
+
+analyze читает первые N строк (по умолчанию 100). Для Artist отчёт содержит распределение типов, географии и результатов отбора. import требует --limit или --all. Лимит считает входные строки за вычетом отфильтрованных стран, включая повторы и проблемы. Число вставок может быть меньше. Фильтр использует country или единственный код ISO 3166-1 основной area. Это предварительный отбор. Порция по умолчанию 50 строк, допустимо 1–500, также сбрасывается при достижении 8 МиБ. Строки свыше 16 МиБ регистрируются как проблемы. Отчёт группирует проблемы по кодам. maxRssKiB относится к Node.js, без дочернего tar и PostgreSQL.
+
+Только после согласования массового запуска можно последовательно выполнить приоритетную загрузку России и отдельный глобальный проход. Повторные MBID не создают дубликаты.
+
+```sh
+npm run mb -- import --countries RU --all
+npm run mb -- import --all
+```
