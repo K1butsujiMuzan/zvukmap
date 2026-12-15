@@ -2,13 +2,21 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch/ThemeSwitch'
+import {
+  SectionSidebar,
+  type Section,
+} from '@/components/widgets/MusicMap/MapSidebar/MapSidebar'
 import { PAGES_CONFIG } from '@/shared/configs/pages.config'
 
-import { SectionSidebar } from '../MusicMap/MapSidebar/MapSidebar'
+import styles from './SectionShell.module.scss'
 
-import styles from './ArtistSectionShell.module.scss'
-
-export function ArtistSectionShell({ children }: { children: ReactNode }) {
+export function SectionShell({
+  children,
+  current,
+}: {
+  children: ReactNode
+  current: Section
+}) {
   return (
     <div className={styles.shell}>
       <header className={styles.header}>
@@ -55,7 +63,7 @@ export function ArtistSectionShell({ children }: { children: ReactNode }) {
       </header>
       <div className={styles.layout}>
         <div className={styles.navigation}>
-          <SectionSidebar />
+          <SectionSidebar current={current} />
         </div>
         <div className={styles.content}>{children}</div>
       </div>

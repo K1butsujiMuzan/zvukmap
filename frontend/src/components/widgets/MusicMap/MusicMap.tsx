@@ -11,6 +11,7 @@ import type {
   ArtistFilters,
   MusicCatalog,
 } from '@/shared/types/music-catalog'
+import { analyticsUrl } from '@/utils/analytics-url'
 import { artistCatalogUrl } from '@/utils/artist-catalog-url'
 import { filterArtists } from '@/utils/filter-artists'
 
@@ -454,6 +455,7 @@ export function MusicMap() {
           artists={filteredArtists}
           cities={catalogCities}
           catalogUrl={artistCatalogUrl(filters)}
+          analyticsHref={analyticsUrl({ ...filters, tab: 'genres' })}
           onSelectCity={selectCatalogCity}
           onClear={() => {
             clearGenre()

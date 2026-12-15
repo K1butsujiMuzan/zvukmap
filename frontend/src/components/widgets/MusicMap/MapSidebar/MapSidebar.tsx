@@ -19,52 +19,46 @@ type Props = {
   onToggleTool: (tool: MapTool) => void
 }
 
-const mockSections = [
-  { icon: 'analytics', name: 'Аналитика' },
-  { icon: 'tours', name: 'Гастроли' },
+const sections = [
+  { icon: 'map', name: 'Карта', href: PAGES_CONFIG.MAIN },
+  { icon: 'artists', name: 'Исполнители', href: PAGES_CONFIG.ARTISTS },
+  { icon: 'analytics', name: 'Аналитика', href: PAGES_CONFIG.ANALYTICS },
 ] as const
 
-export function SectionSidebar() {
+export type Section = (typeof sections)[number]['icon']
+
+export function SectionSidebar({ current }: { current: Section }) {
   return (
     <aside className={styles.sidebar} aria-label="Основная навигация">
-      <Sections current="artists" />
+      <Sections current={current} />
     </aside>
   )
 }
 
-function Sections({ current }: { current: 'map' | 'artists' }) {
+function Sections({ current }: { current: Section }) {
   return (
     <nav className={styles.items} aria-label="Разделы">
-      <Link
-        href={PAGES_CONFIG.MAIN}
-        className={styles.item}
-        aria-current={current === 'map' ? 'page' : undefined}
-        aria-label="Карта"
-        title="Карта"
-      >
-        <MapIcon name="map" />
-      </Link>
-      <Link
-        href={PAGES_CONFIG.ARTISTS}
-        className={styles.item}
-        aria-current={current === 'artists' ? 'page' : undefined}
-        aria-label="Исполнители"
-        title="Исполнители"
-      >
-        <MapIcon name="artists" />
-      </Link>
-      {mockSections.map(({ icon, name }) => (
-        <button
+      {sections.map(({ icon, name, href }) => (
+        <Link
           key={icon}
-          type="button"
+          href={href}
           className={styles.item}
-          disabled
+          aria-current={current === icon ? 'page' : undefined}
           aria-label={name}
           title={name}
         >
           <MapIcon name={icon} />
-        </button>
+        </Link>
       ))}
+      <button
+        type="button"
+        className={styles.item}
+        disabled
+        aria-label="Гастроли"
+        title="Гастроли"
+      >
+        <MapIcon name="tours" />
+      </button>
     </nav>
   )
 }

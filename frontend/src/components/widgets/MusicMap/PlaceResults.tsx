@@ -8,6 +8,7 @@ import type {
   ArtistFilters,
   MusicGenre,
 } from '@/shared/types/music-catalog'
+import { analyticsUrl } from '@/utils/analytics-url'
 import { artistCatalogUrl, artistProfileUrl } from '@/utils/artist-catalog-url'
 import { hasArtistFilters } from '@/utils/filter-artists'
 
@@ -76,6 +77,15 @@ export function PlaceResults({
       : place.kind === 'region'
         ? artistCatalogUrl({ ...filters, regionId: place.id })
         : undefined
+  const comparisonHref =
+    catalogUrl &&
+    analyticsUrl({
+      tab: 'comparison',
+      genreId: filters.genreId,
+      kind: filters.kind,
+      cityId: place.kind === 'city' ? place.id : undefined,
+      regionId: place.kind === 'region' ? place.id : undefined,
+    })
 
   return (
     <aside
@@ -231,6 +241,11 @@ export function PlaceResults({
                 ? 'Для этого места нет исполнителей по выбранным фильтрам.'
                 : 'Для этого места пока нет исполнителей.'}
             </p>
+          )}
+          {comparisonHref && regionalArtists.length > 0 && (
+            <Link className={styles.catalogLink} href={comparisonHref}>
+              Сравнить территории →
+            </Link>
           )}
         </>
       )}

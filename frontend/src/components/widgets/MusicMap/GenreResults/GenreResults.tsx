@@ -16,6 +16,7 @@ export function GenreResults({
   artists,
   cities,
   catalogUrl,
+  analyticsHref,
   onSelectCity,
   onClear,
   onClose,
@@ -24,6 +25,7 @@ export function GenreResults({
   artists: readonly Artist[]
   cities: ReadonlyMap<string, CatalogCity>
   catalogUrl: string
+  analyticsHref: string
   onSelectCity: (city: CatalogCity) => void
   onClear: () => void
   onClose: () => void
@@ -71,6 +73,9 @@ export function GenreResults({
         </p>
       )}
 
+      <Link className={mapStyles.catalogLink} href={analyticsHref}>
+        Открыть аналитику жанра →
+      </Link>
       <button type="button" className={styles.action} onClick={onClear}>
         Сбросить жанр
       </button>
