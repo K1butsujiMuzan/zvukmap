@@ -88,7 +88,11 @@ export async function saveArtist(
   )
     return 'IDENTITY_CONFLICT';
   if (old && (old.observedAt >= observedAt || link.observedAt > observedAt))
-    return 'repeated';
+    return {
+      outcome: 'repeated',
+      artistId: old.id,
+      current: old.observedAt <= observedAt && link.observedAt <= observedAt,
+    } as const;
   const activeFromYear = from ?? old?.activeFromYear;
   const activeToYear = to ?? old?.activeToYear;
   if (activeFromYear && activeToYear && activeFromYear > activeToYear)
@@ -146,5 +150,9 @@ export async function saveArtist(
     }
     if (added.length) await tx.artistAlias.createMany({ data: added });
   }
-  return old ? 'updated' : 'inserted';
+  return {
+    outcome: old ? 'updated' : 'inserted',
+    artistId,
+    current: true,
+  } as const;
 }

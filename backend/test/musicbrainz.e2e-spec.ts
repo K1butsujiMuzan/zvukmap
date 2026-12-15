@@ -13,6 +13,8 @@ import {
   runImport,
 } from '../src/importer/musicbrainz/run.js';
 import { deployTestMigrations } from './e2e-database.js';
+import { loadMatcher } from '../src/importer/musicbrainz/matcher.js';
+import { parseArea } from '../src/importer/musicbrainz/areas.js';
 
 beforeAll(() => deployTestMigrations(), 30000);
 
@@ -99,6 +101,15 @@ it('rolls back a batch, verifies input and resumes without duplicates', async ()
     ).rejects.toThrow();
     await withWriter(url, async (write) => {
       const paused = await write((tx) => load(tx, id));
+      const areaId = randomUUID();
+      const alias = randomUUID();
+      const geoRecord = JSON.stringify({
+        ...(JSON.parse(second) as Record<string, unknown>),
+        country: 'ZZ',
+        area: { id: areaId },
+        'begin-area': { id: areaId },
+        'end-area': { id: areaId },
+      });
       expect(paused).toMatchObject({
         state: 'PAUSED',
         stopCode: 'CANCELLED',
@@ -106,16 +117,62 @@ it('rolls back a batch, verifies input and resumes without duplicates', async ()
       });
       await expect(
         write(async (tx) => {
+          const country = await tx.geoArea.create({
+            data: {
+              kind: 'COUNTRY',
+              mapId: randomUUID(),
+              name: 'Fixture',
+              isoAlpha2: 'ZZ',
+              sourceCode: 'musicbrainz',
+              observedAt: new Date(),
+            },
+          });
+          const node = parseArea({
+            id: areaId,
+            name: 'Fixture',
+            type: 'Country',
+            'iso-3166-1-codes': ['ZZ'],
+            aliases: [{ name: alias }],
+          });
+          const matcher = await loadMatcher(tx, new Map([[areaId, node]]));
           await commitBatch(
             tx,
             id,
             paused.counters,
-            [prepare(second, []), prepare('{}', [])],
+            [prepare(geoRecord, []), prepare(geoRecord, []), prepare('{}', [])],
             new Date(config.timestamp),
+            matcher,
           );
+          const links = await tx.artistGeo.findMany({
+            where: { areaId: country.id },
+          });
+          expect(links.map((l) => l.kind).sort()).toEqual([
+            'ASSOCIATED_AREA',
+            'DISSOLUTION',
+            'FORMATION',
+          ]);
+          expect(
+            new Set(
+              links
+                .filter((l) => l.kind !== 'DISSOLUTION')
+                .map((l) => l.artistId),
+            ).size,
+          ).toBe(1);
+          expect(await tx.geoAlias.count({ where: { alias } })).toBe(1);
+          expect(
+            await tx.geoExternalId.count({ where: { externalId: areaId } }),
+          ).toBe(1);
           throw new Error('rollback');
         }),
       ).rejects.toThrow('rollback');
+      expect(
+        await write((tx) =>
+          tx.geoExternalId.count({ where: { externalId: areaId } }),
+        ),
+      ).toBe(0);
+      expect(await write((tx) => tx.geoAlias.count({ where: { alias } }))).toBe(
+        0,
+      );
       await expect(
         write(async (tx) => {
           await tx.importRun.update({

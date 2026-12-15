@@ -4,17 +4,22 @@ import { withWriter, type Tx } from '../session.js';
 import { identity, lines, parseArtist, snapshot } from './input.js';
 import { classify, saveArtist, sourceCode } from './catalog.js';
 
-const rulesVersion = 'mb-artist-2';
-const reportableRules = new Set(['mb-artist-1', rulesVersion]);
+import { buildIndex } from './areas.js';
+import { loadMatcher, type Matcher } from './matcher.js';
+import { GeoBatch, initialGeo } from './geography.js';
+const rulesVersion = 'mb-artist-3';
+const reportableRules = new Set(['mb-artist-1', 'mb-artist-2', rulesVersion]);
 const count = z.int().nonnegative();
 export const options = z.strictObject({
   file: z.string().min(1),
+  areaFile: z.string().min(1).optional(),
   countries: z.array(z.string().regex(/^[A-Z]{2}$/)),
   limit: z.int().positive().nullable(),
   batch: z.int().min(1).max(500),
   timestamp: z.iso.datetime().nullable(),
 });
 const paramsSchema = options.extend({
+  areaHash: z.hash('sha256').optional(),
   sha256: z.hash('sha256'),
   metadata: z
     .strictObject({
@@ -26,6 +31,16 @@ const paramsSchema = options.extend({
   observedAt: z.iso.datetime(),
 });
 const countersSchema = z.strictObject({
+  withGeography: count.default(0),
+  withoutGeography: count.default(0),
+  mapped: count.default(0),
+  countries: count.default(0),
+  regions: count.default(0),
+  cities: count.default(0),
+  ambiguous: count.default(0),
+  missing: count.default(0),
+  conflicts: count.default(0),
+  cycles: count.default(0),
   processed: count,
   inserted: count,
   updated: count,
@@ -110,6 +125,7 @@ async function start(tx: Tx, params: Params) {
           inputSnapshot: params.sha256,
           cursor: { line: 0 },
           counters: {
+            ...initialGeo,
             processed: 0,
             filtered: 0,
             inserted: 0,
@@ -166,14 +182,27 @@ export async function commitBatch(
   previous: Counters,
   rows: Row[],
   observedAt: Date,
+  matcher?: Matcher,
 ) {
+  const geo = new GeoBatch(
+    matcher ?? (await loadMatcher(tx, new Map())),
+    observedAt,
+    id,
+  );
   const next = { ...previous };
   const issues = [];
   for (const { result, mbid } of rows) {
-    const outcome =
+    const saved =
       typeof result === 'string'
         ? result
         : await saveArtist(tx, result, observedAt);
+    const outcome = typeof saved === 'string' ? saved : saved.outcome;
+    if (
+      typeof saved !== 'string' &&
+      saved.current &&
+      typeof result !== 'string'
+    )
+      geo.add(result, saved.artistId, next.processed + 1, next);
     next.processed++;
     if (
       outcome === 'inserted' ||
@@ -197,6 +226,8 @@ export async function commitBatch(
       });
     }
   }
+  await geo.save(tx);
+  issues.push(...geo.issues);
   if (issues.length) await tx.importIssue.createMany({ data: issues });
   await checkpoint(tx, id, next, 'RUNNING', null);
   return next;
@@ -220,17 +251,36 @@ export async function runImport(
     const config = saved?.params ?? options.parse(input);
     const { file, countries, batch, limit } = config;
     const { before, sha256, metadata } = await snapshot(file, signal);
+    const area = config.areaFile
+      ? await snapshot(config.areaFile, signal)
+      : null;
+    if (
+      metadata &&
+      (!area?.metadata ||
+        area.metadata.schema !== metadata.schema ||
+        area.metadata.replication !== metadata.replication)
+    )
+      throw new Error('INCOMPATIBLE_AREA');
     const timestamp = metadata?.timestamp ?? config.timestamp;
     if (!timestamp || (metadata && config.timestamp))
       throw new Error('INVALID_TIMESTAMP');
     const params = paramsSchema.parse({
       ...config,
+      areaHash: area?.sha256,
       sha256,
       metadata,
       observedAt: new Date(timestamp).toISOString(),
     });
     if (saved && scopeKey(saved.params) !== scopeKey(params))
       throw new Error('INPUT_CHANGED');
+    const indexStart = performance.now();
+    const index =
+      area && config.areaFile
+        ? await buildIndex(config.areaFile, area.before, signal)
+        : new Map();
+    const indexMs = Math.round(performance.now() - indexStart);
+    const matcher = await write((tx) => loadMatcher(tx, index));
+    const importStart = performance.now();
     const run = saved ?? (await write((tx) => start(tx, params)));
     const { id } = run;
     let counters = run.counters;
@@ -248,7 +298,14 @@ export async function runImport(
         signal.throwIfAborted();
         failure = 'WRITE_ERROR';
         counters = await write((tx) =>
-          commitBatch(tx, id, counters, rows, new Date(params.observedAt)),
+          commitBatch(
+            tx,
+            id,
+            counters,
+            rows,
+            new Date(params.observedAt),
+            matcher,
+          ),
         );
         rows = [];
         batchBytes = 0;
@@ -279,7 +336,14 @@ export async function runImport(
           limit === selected ? 'LIMIT' : 'EOF',
         ),
       );
-      return { id, state: 'COMPLETED', counters };
+      return {
+        id,
+        state: 'COMPLETED',
+        counters,
+        indexMs,
+        indexSize: index.size,
+        importMs: Math.round(performance.now() - importStart),
+      };
     } catch (error) {
       if (!lost.aborted) {
         const changed =

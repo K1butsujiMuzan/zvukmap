@@ -52,6 +52,7 @@ async function main() {
       batch: { type: 'string' },
       timestamp: { type: 'string' },
       area: { type: 'boolean' },
+      'area-file': { type: 'string' },
     },
   });
   const entity = v.area ? 'area' : 'artist';
@@ -60,6 +61,7 @@ async function main() {
   );
   const config = options.parse({
     file,
+    areaFile: resolve(v['area-file'] ?? 'data/musicbrainz/dumps/area.tar.xz'),
     countries: v.countries?.toUpperCase().split(',') ?? [],
     limit: v.limit === undefined ? null : positive(v.limit),
     batch: positive(v.batch ?? '50'),
@@ -141,7 +143,7 @@ try {
   console.error(
     cancel.signal.aborted
       ? 'CANCELLED'
-      : /^[A-Z_]{3,48}$/.test(message)
+      : /^[A-Z_0-9]{3,48}$/.test(message)
         ? message
         : 'IMPORT_ERROR: check arguments, input, tar and database',
   );

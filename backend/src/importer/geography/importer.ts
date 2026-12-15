@@ -2,6 +2,7 @@ import { importLockKey } from '../session.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { isoCountries } from './iso.js';
 import {
   areaKinds,
   GeographyImportError,
@@ -18,16 +19,6 @@ const transactionTimeout = 60_000;
 
 // All writing import commands must use this database-wide namespace (ADR-006).
 export { importLockKey };
-
-// Explicit map-to-ISO correspondences in DATA_SOURCES.md §4.7.
-const isoCountries = new Map([
-  ['RUS', { isoAlpha2: 'RU', isoAlpha3: 'RUS' }],
-  ['BLR', { isoAlpha2: 'BY', isoAlpha3: 'BLR' }],
-  ['KAZ', { isoAlpha2: 'KZ', isoAlpha3: 'KAZ' }],
-  ['DEU', { isoAlpha2: 'DE', isoAlpha3: 'DEU' }],
-  ['JPN', { isoAlpha2: 'JP', isoAlpha3: 'JPN' }],
-  ['SDS', { isoAlpha2: 'SS', isoAlpha3: 'SSD' }],
-]);
 
 // Only parent references use this crosswalk. The atlas and city map IDs stay intact.
 const countryMapIds = new Map([['SSD', 'SDS']]);
