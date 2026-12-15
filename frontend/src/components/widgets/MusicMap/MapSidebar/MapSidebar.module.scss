@@ -21,16 +21,32 @@
     gap: 6px;
     padding: 5px;
   }
+
+  @media (width <= 680px) {
+    grid-auto-flow: column;
+    max-inline-size: 100%;
+  }
 }
 
 .items {
   display: grid;
   gap: 3px;
+
+  @media (width <= 680px) {
+    grid-auto-flow: column;
+  }
 }
 
 .tools {
   padding-block-start: 8px;
   border-block-start: 1px solid var(--color-border);
+
+  @media (width <= 680px) {
+    padding-block-start: 0;
+    padding-inline-start: 8px;
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--color-border);
+  }
 }
 
 .item {
@@ -49,6 +65,7 @@
     background-color var(--main-transition-duration);
 
   &:hover:enabled,
+  &:any-link:hover,
   &[aria-current='page'],
   &[aria-expanded='true'] {
     color: var(--color-accent);

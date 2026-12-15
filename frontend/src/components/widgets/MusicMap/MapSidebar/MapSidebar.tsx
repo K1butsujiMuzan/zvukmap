@@ -1,10 +1,13 @@
+import Link from 'next/link'
 import type { RefObject } from 'react'
+
+import { PAGES_CONFIG } from '@/shared/configs/pages.config'
 
 import { MapIcon } from '../MapIcon'
 
 import styles from './MapSidebar.module.scss'
 
-export type MapTool = 'search' | 'filters'
+export type MapTool = 'search' | 'filters' | 'layers'
 
 type Props = {
   activeTool?: MapTool
@@ -12,14 +15,53 @@ type Props = {
   panelId: string
   searchTrigger: RefObject<HTMLButtonElement | null>
   filterTrigger: RefObject<HTMLButtonElement | null>
+  layerTrigger: RefObject<HTMLButtonElement | null>
   onToggleTool: (tool: MapTool) => void
 }
 
-const mockSections = [
-  { icon: 'artists', name: 'Исполнители' },
-  { icon: 'analytics', name: 'Аналитика' },
-  { icon: 'tours', name: 'Гастроли' },
+const sections = [
+  { icon: 'map', name: 'Карта', href: PAGES_CONFIG.MAIN },
+  { icon: 'artists', name: 'Исполнители', href: PAGES_CONFIG.ARTISTS },
+  { icon: 'analytics', name: 'Аналитика', href: PAGES_CONFIG.ANALYTICS },
 ] as const
+
+export type Section = (typeof sections)[number]['icon']
+
+export function SectionSidebar({ current }: { current: Section }) {
+  return (
+    <aside className={styles.sidebar} aria-label="Основная навигация">
+      <Sections current={current} />
+    </aside>
+  )
+}
+
+function Sections({ current }: { current: Section }) {
+  return (
+    <nav className={styles.items} aria-label="Разделы">
+      {sections.map(({ icon, name, href }) => (
+        <Link
+          key={icon}
+          href={href}
+          className={styles.item}
+          aria-current={current === icon ? 'page' : undefined}
+          aria-label={name}
+          title={name}
+        >
+          <MapIcon name={icon} />
+        </Link>
+      ))}
+      <button
+        type="button"
+        className={styles.item}
+        disabled
+        aria-label="Гастроли"
+        title="Гастроли"
+      >
+        <MapIcon name="tours" />
+      </button>
+    </nav>
+  )
+}
 
 export function MapSidebar({
   activeTool,
@@ -27,28 +69,12 @@ export function MapSidebar({
   panelId,
   searchTrigger,
   filterTrigger,
+  layerTrigger,
   onToggleTool,
 }: Props) {
   return (
     <aside className={styles.sidebar} aria-label="Основная панель карты">
-      <nav className={styles.items} aria-label="Разделы">
-        <span className={styles.item} aria-current="page" title="Карта">
-          <MapIcon name="map" />
-          <span className="visually-hidden">Карта</span>
-        </span>
-        {mockSections.map(({ icon, name }) => (
-          <button
-            key={icon}
-            type="button"
-            className={styles.item}
-            disabled
-            aria-label={name}
-            title={name}
-          >
-            <MapIcon name={icon} />
-          </button>
-        ))}
-      </nav>
+      <Sections current="map" />
 
       <div
         className={`${styles.items} ${styles.tools}`}
@@ -85,11 +111,14 @@ export function MapSidebar({
           <MapIcon name="filters" />
         </button>
         <button
+          ref={layerTrigger}
           type="button"
           className={styles.item}
-          disabled
           aria-label="Слои"
+          aria-expanded={activeTool === 'layers'}
+          aria-controls={activeTool === 'layers' ? panelId : undefined}
           title="Слои"
+          onClick={() => onToggleTool('layers')}
         >
           <MapIcon name="layers" />
         </button>

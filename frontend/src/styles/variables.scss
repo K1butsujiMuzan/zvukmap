@@ -5,12 +5,20 @@
   --color-cyan: #00cfe7;
   --color-dark-cyan: #007987;
   --color-cyan-active: #008c9c;
+  --color-brand-mark: #bdd3f0;
   --color-light: #ececec;
   --color-dark: #171717;
   --color-gray: #505050;
   --color-light-gray: #a3a3a3;
   --color-light-red: #d64244;
   --main-transition-duration: 300ms;
+  --layout-gutter: clamp(12px, 1.4vw, 24px);
+  --section-header-height: 52px;
+  --section-header-gap: 16px;
+  --sidebar-block-start: calc(
+    max(var(--layout-gutter), env(safe-area-inset-top)) +
+      var(--section-header-height) + var(--section-header-gap)
+  );
   --color-page-background: #08151c;
   --color-text: var(--color-light);
   --color-text-muted: color-mix(
@@ -32,6 +40,7 @@
 }
 
 :root[data-theme='light'] {
+  --color-brand-mark: #0e1b2d;
   --color-page-background: #d7ecf2;
   --color-text: var(--color-dark);
   --color-text-muted: var(--color-gray);

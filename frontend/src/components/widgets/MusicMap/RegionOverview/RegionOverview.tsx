@@ -74,7 +74,7 @@ export function RegionOverview({
           )}
           {totalGenreEntries > regionalArtists.length && (
             <p className={styles.note}>
-              Группа может относиться к нескольким жанрам.
+              Исполнитель может относиться к нескольким жанрам.
             </p>
           )}
         </section>

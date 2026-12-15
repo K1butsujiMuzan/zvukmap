@@ -1,5 +1,6 @@
 import type { MapPlace } from '@/shared/types/map-place'
 import type { Artist } from '@/shared/types/music-catalog'
+import { normalizeSearch } from '@/utils/normalize-search'
 
 import type { MapBounds, MapPoint, World, WorldDetails } from '../project-map'
 
@@ -33,19 +34,11 @@ const groups = [
 
 export const categories = [{ kind: 'all', title: 'Все' }, ...groups] as const
 
-export function normalizeSearch(text: string) {
-  return text
-    .toLocaleLowerCase('ru')
-    .replaceAll('ё', 'е')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-}
-
 export function makeSearchIndex(
   world: World,
   details: WorldDetails,
   artists: readonly Artist[],
-  hasGenreFilter: boolean
+  hasFilters: boolean
 ): SearchEntry[] {
   const countries = new Map(
     world.countries.map(({ place }) => [place.id, place.name])
@@ -56,10 +49,10 @@ export function makeSearchIndex(
   const cities = new Map(details.cities.map((city) => [city.place.id, city]))
   const matchingCities = new Set(artists.map(({ origin }) => origin.cityId))
   const matchingRegions = new Set(artists.map(({ origin }) => origin.regionId))
-  const searchCities = hasGenreFilter
+  const searchCities = hasFilters
     ? details.cities.filter(({ place }) => matchingCities.has(place.id))
     : details.cities
-  const searchRegions = hasGenreFilter
+  const searchRegions = hasFilters
     ? details.regions.filter(({ place }) => matchingRegions.has(place.id))
     : details.regions
 
