@@ -3,7 +3,7 @@ import type { KeyboardEvent } from 'react'
 
 import type { MapPlace } from '@/shared/types/map-place'
 
-import { citiesWithArtists } from './data/artists'
+import type { CatalogCity } from './data/catalog-geography'
 import { fitWorld } from './project-map'
 import type {
   MapBounds,
@@ -20,6 +20,8 @@ type Props = {
   details?: WorldDetails
   size: MapSize
   view: ZoomTransform
+  catalogCities: ReadonlyMap<string, CatalogCity>
+  hasGenreFilter: boolean
   selected?: MapPlace
   onSelect?: (place: MapPlace, bounds?: MapBounds) => void
 }
@@ -41,6 +43,8 @@ export function MapLayers({
   details,
   size,
   view,
+  catalogCities,
+  hasGenreFilter,
   selected,
   onSelect,
 }: Props) {
@@ -63,25 +67,32 @@ export function MapLayers({
   const citySource = details?.cities ?? world.cities
   const visibleCities = citySource
     .flatMap((city) => {
-      const important = citiesWithArtists.has(city.place.id)
+      const count = catalogCities.get(city.place.id)?.count ?? 0
+      if (hasGenreFilter && count === 0) {
+        return []
+      }
+
       if (
+        !hasGenreFilter &&
         city.place.id !== selected?.id &&
         city.rank > cityRank &&
-        !(important && zoomLevel >= 2.5)
+        !(count > 0 && zoomLevel >= 2.5)
       ) {
         return []
       }
 
       const [x, y] = view.apply(city.position)
       return x >= 8 && x <= width - 8 && y >= 8 && y <= height - 8
-        ? [{ ...city, important, screen: [x, y] as MapPoint }]
+        ? [{ ...city, count, screen: [x, y] as MapPoint }]
         : []
     })
     .sort(
       (a, b) =>
         Number(b.place.id === selected?.id) -
           Number(a.place.id === selected?.id) ||
-        Number(b.important) - Number(a.important)
+        (hasGenreFilter
+          ? b.count - a.count
+          : Number(b.count > 0) - Number(a.count > 0))
     )
 
   const dots: MapPoint[] = []
@@ -219,17 +230,26 @@ export function MapLayers({
         ))}
       </g>
       <g>
-        {cities.map(({ place, important, screen: [x, y], showName }) => (
+        {cities.map(({ place, count, screen: [x, y], showName }) => (
           <g
             key={place.id}
             className={styles.marker}
             transform={`translate(${x} ${y})`}
             data-city={place.id}
-            data-has-artists={important}
+            data-has-artists={count > 0}
             {...placeControl(place)}
           >
             <circle className={styles.markerArea} r="9" />
-            <circle className={styles.markerDot} r={important ? 3.8 : 2.6} />
+            <circle
+              className={styles.markerDot}
+              r={
+                hasGenreFilter
+                  ? Math.min(9, 3.8 + Math.sqrt(count) * 1.4)
+                  : count > 0
+                    ? 3.8
+                    : 2.6
+              }
+            />
             {showName && (
               <text className={styles.cityLabel} x="10" dy="0.35em">
                 {place.name}

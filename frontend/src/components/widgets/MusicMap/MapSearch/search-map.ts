@@ -1,7 +1,6 @@
 import type { MapPlace } from '@/shared/types/map-place'
+import type { Artist } from '@/shared/types/music-catalog'
 
-import { artists } from '../data/artists'
-import type { Artist } from '../data/artists'
 import type { MapBounds, MapPoint, World, WorldDetails } from '../project-map'
 
 type ResultBase = {
@@ -44,7 +43,9 @@ export function normalizeSearch(text: string) {
 
 export function makeSearchIndex(
   world: World,
-  details: WorldDetails
+  details: WorldDetails,
+  artists: readonly Artist[],
+  hasGenreFilter: boolean
 ): SearchEntry[] {
   const countries = new Map(
     world.countries.map(({ place }) => [place.id, place.name])
@@ -53,9 +54,17 @@ export function makeSearchIndex(
     details.regions.map(({ place }) => [place.id, place.name])
   )
   const cities = new Map(details.cities.map((city) => [city.place.id, city]))
+  const matchingCities = new Set(artists.map(({ origin }) => origin.cityId))
+  const matchingRegions = new Set(artists.map(({ origin }) => origin.regionId))
+  const searchCities = hasGenreFilter
+    ? details.cities.filter(({ place }) => matchingCities.has(place.id))
+    : details.cities
+  const searchRegions = hasGenreFilter
+    ? details.regions.filter(({ place }) => matchingRegions.has(place.id))
+    : details.regions
 
   const results: MapSearchResult[] = [
-    ...details.cities.map(({ place, position }): MapSearchResult => {
+    ...searchCities.map(({ place, position }): MapSearchResult => {
       const region =
         place.kind === 'city' && place.regionId
           ? regions.get(place.regionId)
@@ -74,7 +83,7 @@ export function makeSearchIndex(
         position,
       }
     }),
-    ...details.regions.map(({ place, focusBounds }): MapSearchResult => ({
+    ...searchRegions.map(({ place, focusBounds }): MapSearchResult => ({
       kind: 'region',
       id: place.id,
       name: place.name,
@@ -93,7 +102,9 @@ export function makeSearchIndex(
           kind: 'artist',
           id: artist.id,
           name: artist.name,
-          context: `${artist.origin.cityName} · ${artist.genre}`,
+          context: [artist.origin.cityName, artist.genres[0]?.name]
+            .filter(Boolean)
+            .join(' · '),
           place: city.place,
           position: city.position,
           artist,

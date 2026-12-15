@@ -1,16 +1,21 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch/ThemeSwitch'
+import { getMusicCatalog } from '@/services/music-catalog/get-music-catalog'
 import type { MapPlace } from '@/shared/types/map-place'
+import type { Artist, MusicCatalog } from '@/shared/types/music-catalog'
 
-import type { Artist } from './data/artists'
+import { countArtistsByCity } from './data/catalog-geography'
+import type { CatalogCity } from './data/catalog-geography'
 import { loadDetails, loadMap } from './data/load-map'
+import { GenreResults } from './GenreResults/GenreResults'
 import { MapControls } from './MapControls/MapControls'
 import { MapLayers } from './MapLayers'
 import { MapSearch } from './MapSearch/MapSearch'
+import type { MapTool } from './MapSearch/MapSearch'
 import type { MapSearchResult } from './MapSearch/search-map'
 import { PlaceResults } from './PlaceResults'
 import { fitWorld, projectDetails, projectWorld } from './project-map'
@@ -20,24 +25,48 @@ import { useMapNavigation } from './use-map-navigation'
 import styles from './MusicMap.module.scss'
 
 const ZOOM_STEP = 1.45
+const EMPTY_ARTISTS: readonly Artist[] = []
 
-type Selection = { place: MapPlace; artist?: Artist }
+type Selection =
+  { kind: 'place'; place: MapPlace; artist?: Artist } | { kind: 'genre' }
 
 export function MusicMap() {
   const [world, setWorld] = useState<World>()
   const [details, setDetails] = useState<WorldDetails>()
+  const [catalog, setCatalog] = useState<MusicCatalog>()
+  const [genreId, setGenreId] = useState<string>()
   const [selected, setSelected] = useState<Selection>()
   const [isMapOnly, setIsMapOnly] = useState(false)
-  const [isSearchOpen, setIsSearchOpen] = useState(false)
+  const [activeTool, setActiveTool] = useState<MapTool>()
   const [mapError, setMapError] = useState(false)
   const [detailError, setDetailError] = useState(false)
+  const [catalogError, setCatalogError] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const viewport = useRef<SVGSVGElement>(null)
   const navigation = useMapNavigation(viewport)
   const { size, view } = navigation
   const needsDetails = Boolean(size.width && view.k / fitWorld(size) >= 1.6)
-  const shouldLoadDetails = needsDetails || (isSearchOpen && !isMapOnly)
-  const visibleSelection = isMapOnly ? undefined : selected
+  const activeGenre = catalog?.genres.find((genre) => genre.id === genreId)
+  const shouldLoadDetails =
+    needsDetails || Boolean(activeGenre) || Boolean(activeTool && !isMapOnly)
+  const visibleSelection =
+    !isMapOnly && selected?.kind === 'place' ? selected : undefined
+  const visibleGenre =
+    !isMapOnly && selected?.kind === 'genre' ? activeGenre : undefined
+  const catalogArtists = catalog?.artists ?? EMPTY_ARTISTS
+  const filteredArtists = useMemo(
+    () =>
+      genreId
+        ? catalogArtists.filter((artist) =>
+            artist.genres.some((genre) => genre.id === genreId)
+          )
+        : catalogArtists,
+    [catalogArtists, genreId]
+  )
+  const catalogCities = useMemo(
+    () => countArtistsByCity(filteredArtists),
+    [filteredArtists]
+  )
 
   useEffect(() => {
     if (world) {
@@ -86,8 +115,31 @@ export function MusicMap() {
     }
   }, [shouldLoadDetails, details, loadAttempt])
 
+  useEffect(() => {
+    if (catalog) {
+      return
+    }
+
+    let active = true
+    getMusicCatalog()
+      .then((data) => {
+        if (active) {
+          setCatalog(data)
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setCatalogError(true)
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [catalog, loadAttempt])
+
   function selectPlace(place: MapPlace, bounds?: MapBounds) {
-    setSelected({ place })
+    setSelected({ kind: 'place', place })
     if (bounds) {
       navigation.focusBounds(bounds)
     }
@@ -98,6 +150,7 @@ export function MusicMap() {
       selectPlace(result.place, result.bounds)
     } else {
       setSelected({
+        kind: 'place',
         place: result.place,
         artist: result.kind === 'artist' ? result.artist : undefined,
       })
@@ -105,7 +158,7 @@ export function MusicMap() {
     }
 
     if (window.matchMedia('(width <= 1140px)').matches) {
-      setIsSearchOpen(false)
+      setActiveTool(undefined)
       viewport.current?.focus()
     }
   }
@@ -113,7 +166,37 @@ export function MusicMap() {
   function retryMapData() {
     setMapError(false)
     setDetailError(false)
+    setCatalogError(false)
     setLoadAttempt((attempt) => attempt + 1)
+  }
+
+  function clearGenre() {
+    setGenreId(undefined)
+    if (selected?.kind === 'genre') {
+      setSelected(undefined)
+    }
+  }
+
+  function applyGenre(nextGenreId?: string) {
+    if (nextGenreId) {
+      setGenreId(nextGenreId)
+      setSelected({ kind: 'genre' })
+    } else {
+      clearGenre()
+    }
+    setActiveTool(undefined)
+    viewport.current?.focus()
+  }
+
+  function selectRankedCity(city: CatalogCity) {
+    const projectedCity = (details?.cities ?? world?.cities)?.find(
+      ({ place }) => place.id === city.place.id
+    )
+    selectPlace(projectedCity?.place ?? city.place)
+    if (projectedCity) {
+      navigation.focusPoint(projectedCity.position)
+    }
+    viewport.current?.focus()
   }
 
   function closeResults() {
@@ -128,8 +211,8 @@ export function MusicMap() {
 
     if (isMapOnly) {
       setIsMapOnly(false)
-    } else if (isSearchOpen) {
-      setIsSearchOpen(false)
+    } else if (activeTool) {
+      setActiveTool(undefined)
     } else if (selected) {
       closeResults()
     }
@@ -169,17 +252,23 @@ export function MusicMap() {
   return (
     <main
       className={styles.map}
-      data-show-results={Boolean(visibleSelection)}
+      data-show-results={Boolean(visibleSelection || visibleGenre)}
       onKeyDown={handleEscape}
     >
       <div className={styles.stage} data-map-only={isMapOnly}>
         <MapSearch
           world={world}
           details={details}
-          isOpen={isSearchOpen}
+          artists={filteredArtists}
+          genres={catalog?.genres}
+          activeGenre={activeGenre}
+          activeTool={activeTool}
           isHidden={isMapOnly}
           hasError={mapError || detailError}
-          onOpenChange={setIsSearchOpen}
+          catalogError={catalogError}
+          onToolChange={setActiveTool}
+          onApplyGenre={applyGenre}
+          onClearGenre={clearGenre}
           onSelect={selectSearchResult}
           onRetry={retryMapData}
         />
@@ -197,6 +286,28 @@ export function MusicMap() {
           onResetView={() => navigation.resetView()}
           onToggleMapOnly={() => setIsMapOnly((current) => !current)}
         />
+        {!isMapOnly && activeGenre && (
+          <button
+            type="button"
+            className={styles.activeGenre}
+            aria-label={`География жанра «${activeGenre.name}»`}
+            aria-pressed={Boolean(visibleGenre)}
+            onClick={() =>
+              setSelected(visibleGenre ? undefined : { kind: 'genre' })
+            }
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path d="M3 12h3l3-7 4 14 3-7h5" />
+            </svg>
+            <span>{activeGenre.name}</span>
+          </button>
+        )}
         <svg
           ref={viewport}
           className={styles.viewport}
@@ -226,23 +337,47 @@ export function MusicMap() {
               details={details}
               size={size}
               view={view}
+              catalogCities={catalogCities}
+              hasGenreFilter={Boolean(activeGenre)}
               selected={visibleSelection?.place}
               onSelect={isMapOnly ? undefined : selectPlace}
             />
           )}
         </svg>
-        {(mapError || (needsDetails && detailError)) && (
-          <p className={styles.status} role="status">
+        {(mapError || ((needsDetails || activeGenre) && detailError)) && (
+          <div className={styles.status} role="status">
             {mapError
-              ? 'Не удалось загрузить карту. Обновите страницу.'
-              : 'Не удалось загрузить регионы и города. Попробуйте приблизить карту ещё раз.'}
-          </p>
+              ? 'Не удалось загрузить карту.'
+              : 'Не удалось загрузить регионы и города.'}{' '}
+            <button type="button" onClick={retryMapData}>
+              Повторить
+            </button>
+          </div>
         )}
       </div>
+      {visibleGenre && (
+        <GenreResults
+          key={visibleGenre.id}
+          genre={visibleGenre}
+          artists={filteredArtists}
+          cities={catalogCities}
+          onSelectCity={selectRankedCity}
+          onClear={() => {
+            clearGenre()
+            viewport.current?.focus()
+          }}
+          onClose={closeResults}
+        />
+      )}
       {visibleSelection && (
         <PlaceResults
           place={visibleSelection.place}
           artist={visibleSelection.artist}
+          catalogArtists={filteredArtists}
+          activeGenre={activeGenre}
+          isCatalogLoading={!catalog}
+          catalogError={catalogError}
+          onRetry={retryMapData}
           onShowPlace={() => {
             selectPlace(visibleSelection.place)
             viewport.current?.focus()
@@ -251,10 +386,12 @@ export function MusicMap() {
         />
       )}
       <span className={styles.announcement} aria-live="polite">
-        {visibleSelection &&
-          (visibleSelection.artist
-            ? `Выбран исполнитель: ${visibleSelection.artist.name}`
-            : `Выбрано место: ${visibleSelection.place.name}`)}
+        {visibleGenre
+          ? `Открыта география жанра «${visibleGenre.name}»`
+          : visibleSelection &&
+            (visibleSelection.artist
+              ? `Выбран исполнитель: ${visibleSelection.artist.name}`
+              : `Выбрано место: ${visibleSelection.place.name}`)}
       </span>
     </main>
   )

@@ -1,7 +1,7 @@
 import type { MapPlace } from '@/shared/types/map-place'
+import type { Artist, MusicGenre } from '@/shared/types/music-catalog'
 
-import { getArtists } from './data/artists'
-import type { Artist } from './data/artists'
+import { getArtistsAtPlace } from './data/catalog-geography'
 
 import styles from './MusicMap.module.scss'
 
@@ -10,15 +10,25 @@ const placeKinds = { city: 'Город', region: 'Регион', country: 'Ст�
 export function PlaceResults({
   place,
   artist,
+  catalogArtists,
+  activeGenre,
+  isCatalogLoading,
+  catalogError,
+  onRetry,
   onShowPlace,
   onClose,
 }: {
   place: MapPlace
   artist?: Artist
+  catalogArtists: readonly Artist[]
+  activeGenre?: MusicGenre
+  isCatalogLoading: boolean
+  catalogError: boolean
+  onRetry: () => void
   onShowPlace: () => void
   onClose: () => void
 }) {
-  const artists = artist ? [] : getArtists(place)
+  const artists = artist ? [] : getArtistsAtPlace(catalogArtists, place)
 
   return (
     <aside
@@ -70,28 +80,52 @@ export function PlaceResults({
               <path d="M5 12h14m-6-6 6 6-6 6" />
             </svg>
           </button>
-          <p>{artist.genre}</p>
+          {artist.genres[0] && <p>{artist.genres[0].name}</p>}
           <ArtistLinks artist={artist} />
         </div>
       ) : (
         <>
-          <h2 className={styles.resultsTitle}>Группы</h2>
-          {artists.length ? (
+          <h2 className={styles.resultsTitle}>
+            {activeGenre ? `Группы · ${activeGenre.name}` : 'Группы'}
+          </h2>
+          {catalogError ? (
+            <div className={styles.empty} role="status">
+              <p>Не удалось загрузить каталог.</p>
+              <button
+                type="button"
+                className={styles.artistOrigin}
+                onClick={onRetry}
+              >
+                Повторить
+              </button>
+            </div>
+          ) : isCatalogLoading ? (
+            <p className={styles.empty} role="status">
+              Загружаем каталог…
+            </p>
+          ) : artists.length ? (
             <ul className={styles.artists}>
               {artists.map((entry) => (
                 <li className={styles.artist} key={entry.id}>
                   <h3>{entry.name}</h3>
                   <p>
-                    {place.kind === 'city'
-                      ? entry.genre
-                      : `${entry.origin.cityName} · ${entry.genre}`}
+                    {[
+                      place.kind === 'city' ? undefined : entry.origin.cityName,
+                      entry.genres[0]?.name,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </p>
                   <ArtistLinks artist={entry} />
                 </li>
               ))}
             </ul>
           ) : (
-            <p className={styles.empty}>Для этого места пока нет групп.</p>
+            <p className={styles.empty}>
+              {activeGenre
+                ? 'В этом месте нет групп выбранного жанра.'
+                : 'Для этого места пока нет групп.'}
+            </p>
           )}
         </>
       )}

@@ -1,24 +1,14 @@
-import type { MapPlace } from '@/shared/types/map-place'
+import type { Artist, MusicCatalog } from '@/shared/types/music-catalog'
 
-export type Artist = {
-  id: string
-  name: string
-  genre: string
-  origin: {
-    cityName: string
-    cityId: string
-    regionId: string
-    countryCode: string
-  }
-  listenUrl: string
-  profileUrl: string
-}
+const rock = { id: 'rock', name: 'Рок' }
+const garageRock = { id: 'garage-rock', name: 'Гаражный рок' }
+const heavyMetal = { id: 'heavy-metal', name: 'Хеви-метал' }
 
-export const artists: readonly Artist[] = [
+const artists: readonly Artist[] = [
   {
     id: 'aria',
     name: 'Ария',
-    genre: 'Хеви-метал',
+    genres: [heavyMetal],
     origin: {
       cityName: 'Москва',
       cityId: '1159151585',
@@ -31,7 +21,7 @@ export const artists: readonly Artist[] = [
   {
     id: 'daite-tank',
     name: 'Дайте танк (!)',
-    genre: 'Гаражный рок',
+    genres: [garageRock, rock],
     origin: {
       cityName: 'Коломна',
       cityId: '1159128643',
@@ -44,7 +34,7 @@ export const artists: readonly Artist[] = [
   {
     id: 'mumiy-troll',
     name: 'Мумий Тролль',
-    genre: 'Рок',
+    genres: [rock],
     origin: {
       cityName: 'Владивосток',
       cityId: '1159150739',
@@ -57,7 +47,7 @@ export const artists: readonly Artist[] = [
   {
     id: 'the-beatles',
     name: 'The Beatles',
-    genre: 'Рок',
+    genres: [rock],
     origin: {
       cityName: 'Ливерпуль',
       cityId: '1159146371',
@@ -69,19 +59,7 @@ export const artists: readonly Artist[] = [
   },
 ]
 
-export const citiesWithArtists = new Set(
-  artists.map(({ origin }) => origin.cityId)
-)
-
-export function getArtists(place: MapPlace) {
-  switch (place.kind) {
-    case 'city':
-      return artists.filter(({ origin }) => origin.cityId === place.id)
-    case 'region':
-      return artists.filter(({ origin }) => origin.regionId === place.id)
-    case 'country':
-      return artists.filter(
-        ({ origin }) => origin.countryCode === place.countryCode
-      )
-  }
+export const mockCatalog: MusicCatalog = {
+  genres: [rock, garageRock, heavyMetal],
+  artists,
 }
