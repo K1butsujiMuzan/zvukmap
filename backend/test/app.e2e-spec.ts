@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -6,34 +5,17 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { vi } from 'vitest';
 import { configureHttp, httpOptions } from '../src/http.config.js';
+import { deployTestMigrations, getTestDatabaseUrl } from './e2e-database.js';
 
 const frontendOrigin = 'http://127.0.0.1:3000';
 const apiOrigin = 'http://127.0.0.1:5000';
-
-function getTestDatabaseUrl(): string {
-  const testUrl = URL.parse(process.env.E2E_DATABASE_URL ?? '');
-  const devUrl = URL.parse(process.env.DATABASE_URL ?? '');
-  if (
-    !testUrl ||
-    !['postgresql:', 'postgres:'].includes(testUrl.protocol) ||
-    !['127.0.0.1', 'localhost'].includes(testUrl.hostname) ||
-    testUrl.pathname !== '/music_map_e2e' ||
-    testUrl.search ||
-    testUrl.hash ||
-    devUrl?.pathname === testUrl.pathname
-  ) {
-    throw new Error(
-      'E2E_DATABASE_URL must point to a separate local music_map_e2e database. See README.md.',
-    );
-  }
-  return testUrl.href;
-}
 
 describe('HTTP and authentication (e2e)', () => {
   let app: INestApplication<App> | undefined;
   let server: App;
 
   beforeAll(async () => {
+    deployTestMigrations();
     vi.stubEnv('DATABASE_URL', getTestDatabaseUrl());
     vi.stubEnv('NODE_ENV', 'test');
     vi.stubEnv('BETTER_AUTH_URL', apiOrigin);
@@ -48,15 +30,6 @@ describe('HTTP and authentication (e2e)', () => {
     vi.stubEnv('EMAIL_USER', '');
     vi.stubEnv('EMAIL_PASSWORD', '');
     vi.stubEnv('EMAIL_FROM', '');
-
-    execFileSync(
-      process.execPath,
-      ['node_modules/prisma/build/index.js', 'migrate', 'deploy'],
-      {
-        timeout: 20_000,
-        stdio: 'inherit',
-      },
-    );
 
     const { AppModule } = await import('../src/app.module.js');
     const fixture = await Test.createTestingModule({
