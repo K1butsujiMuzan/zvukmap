@@ -5,6 +5,7 @@ import { PrismaClient } from '../../generated/prisma/client.js';
 import { areaSchema } from '../../integrations/musicbrainz/dto.js';
 import { lines, snapshot } from './input.js';
 import { load, options, prepare, runImport } from './run.js';
+import { enrich, loadEnrichment } from './enrich.js';
 
 const cancel = new AbortController();
 for (const event of ['SIGINT', 'SIGTERM'] as const)
@@ -22,16 +23,23 @@ function positive(value: string | undefined) {
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   const url = process.env.DATABASE_URL;
-  if (command === 'resume' || command === 'report') {
+  if (
+    ['resume', 'report', 'enrich-resume', 'enrich-report'].includes(command)
+  ) {
     if (!url || args.length !== 1) throw new Error('INVALID_ARGUMENTS');
     const id = positive(args[0]);
+    if (command === 'enrich-resume')
+      return enrich(url, id, cancel.signal, announce);
     if (command === 'resume')
       return runImport(url, id, cancel.signal, announce);
     const db = new PrismaClient({
       adapter: new PrismaPg({ connectionString: url }),
     });
     try {
-      const run = await load(db, id);
+      const run =
+        command === 'enrich-report'
+          ? await loadEnrichment(db, id)
+          : await load(db, id);
       const issues = await db.importIssue.groupBy({
         by: ['code'],
         where: { runId: id },
@@ -49,6 +57,7 @@ async function main() {
       countries: { type: 'string' },
       limit: { type: 'string' },
       all: { type: 'boolean' },
+      genres: { type: 'boolean' },
       batch: { type: 'string' },
       timestamp: { type: 'string' },
       area: { type: 'boolean' },
@@ -67,6 +76,30 @@ async function main() {
     batch: positive(v.batch ?? '50'),
     timestamp: v.timestamp ?? null,
   });
+  if (command === 'enrich' || command === 'enrich-all') {
+    if (
+      !url ||
+      v.area ||
+      v['area-file'] ||
+      v.all ||
+      (command === 'enrich') !== !!config.limit
+    )
+      throw new Error('INVALID_ARGUMENTS');
+    return enrich(
+      url,
+      {
+        file,
+        countries: config.countries,
+        limit: config.limit,
+        batch: config.batch,
+        timestamp: config.timestamp,
+        genres: v.genres ?? false,
+      },
+      cancel.signal,
+      announce,
+    );
+  }
+  if (v.genres) throw new Error('INVALID_ARGUMENTS');
   if (
     command === 'analyze' &&
     !v.all &&

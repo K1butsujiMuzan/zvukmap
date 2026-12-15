@@ -34,7 +34,13 @@ function year(value?: string | null) {
       : 0;
   return n || undefined;
 }
-export function classify(a: MusicBrainzArtist, countries: string[]) {
+export function countryFilter(
+  a: {
+    area?: { iso3166Alpha2?: string[] | null } | null;
+    countryCode?: string | null;
+  },
+  countries: string[],
+) {
   const codes = a.area?.iso3166Alpha2 ?? [];
   if (
     countries.length &&
@@ -44,6 +50,11 @@ export function classify(a: MusicBrainzArtist, countries: string[]) {
     return 'COUNTRY_CONFLICT';
   if (countries.length && !countries.includes(a.countryCode ?? codes[0] ?? ''))
     return 'filtered';
+  return null;
+}
+export function classify(a: MusicBrainzArtist, countries: string[]) {
+  const excluded = countryFilter(a, countries);
+  if (excluded) return excluded;
   if (specialPurposeMbids.has(a.mbid)) return 'SPECIAL_PURPOSE_ARTIST';
   if (a.type === 'Character') return 'CHARACTER';
   if (a.disambiguation && nonMusicalDescriptions.has(nameKey(a.disambiguation)))

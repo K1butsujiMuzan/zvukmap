@@ -141,10 +141,10 @@ async function start(tx: Tx, params: Params) {
   return load(tx, run.id);
 }
 
-async function checkpoint(
+export async function checkpoint(
   tx: Tx,
   id: number,
-  counters: Counters,
+  counters: Record<string, number> & { processed: number },
   state: string,
   stopCode: string | null,
 ) {
@@ -155,7 +155,7 @@ async function checkpoint(
       state,
       updatedAt,
       cursor: { line: counters.processed },
-      counters: countersSchema.parse(counters),
+      counters,
     },
   });
   await tx.importRun.update({
@@ -229,7 +229,7 @@ export async function commitBatch(
   await geo.save(tx);
   issues.push(...geo.issues);
   if (issues.length) await tx.importIssue.createMany({ data: issues });
-  await checkpoint(tx, id, next, 'RUNNING', null);
+  await checkpoint(tx, id, countersSchema.parse(next), 'RUNNING', null);
   return next;
 }
 
