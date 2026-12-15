@@ -1,3 +1,8 @@
+import {
+  analyzeReleases,
+  importReleases,
+  loadReleases,
+} from './release-run.js';
 import { analyzeRecordings } from './recording.js';
 import { importRecordings, loadRecordings } from './recording-run.js';
 import { parseArgs } from 'node:util';
@@ -33,6 +38,8 @@ async function main() {
       'report',
       'enrich-resume',
       'enrich-report',
+      'release-report',
+      'release-resume',
       'recording-report',
       'recording-resume',
       'release-group-resume',
@@ -41,6 +48,8 @@ async function main() {
   ) {
     if (!url || args.length !== 1) throw new Error('INVALID_ARGUMENTS');
     const id = positive(args[0]);
+    if (command === 'release-resume')
+      return importReleases(url, id, cancel.signal, announce);
     if (command === 'recording-resume')
       return importRecordings(url, id, cancel.signal, announce);
     if (command === 'release-group-resume')
@@ -54,13 +63,15 @@ async function main() {
     });
     try {
       const run =
-        command === 'recording-report'
-          ? await loadRecordings(db, id)
-          : command === 'release-group-report'
-            ? await loadGroups(db, id)
-            : command === 'enrich-report'
-              ? await loadEnrichment(db, id)
-              : await load(db, id);
+        command === 'release-report'
+          ? await loadReleases(db, id)
+          : command === 'recording-report'
+            ? await loadRecordings(db, id)
+            : command === 'release-group-report'
+              ? await loadGroups(db, id)
+              : command === 'enrich-report'
+                ? await loadEnrichment(db, id)
+                : await load(db, id);
       const issues = await db.importIssue.groupBy({
         by: ['code'],
         where: { runId: id },
@@ -74,6 +85,7 @@ async function main() {
   const { values: v } = parseArgs({
     args,
     options: {
+      match: { type: 'boolean' },
       file: { type: 'string' },
       countries: { type: 'string' },
       'max-lines': { type: 'string' },
@@ -86,6 +98,51 @@ async function main() {
       'area-file': { type: 'string' },
     },
   });
+  if (['release', 'release-all', 'release-analyze'].includes(command)) {
+    if (v.area || v['area-file'] !== undefined || v.genres || v.all)
+      throw new Error('INVALID_ARGUMENTS');
+    const file = resolve(v.file ?? 'data/musicbrainz/dumps/release.tar.xz');
+    const countries = [
+      ...new Set(v.countries?.toUpperCase().split(',') ?? []),
+    ].sort();
+    const limit = v.limit === undefined ? null : positive(v.limit);
+    const maxLines =
+      v['max-lines'] === undefined ? null : positive(v['max-lines']);
+    if (command === 'release-analyze') {
+      if (
+        v.timestamp !== undefined ||
+        v.batch !== undefined ||
+        maxLines ||
+        (v.match && !url) ||
+        (countries.length && !v.match) ||
+        countries.some((c) => !/^[A-Z]{2}$/.test(c))
+      )
+        throw new Error('INVALID_ARGUMENTS');
+      return analyzeReleases(
+        file,
+        limit ?? 100,
+        cancel.signal,
+        countries,
+        v.match ? url : undefined,
+      );
+    }
+    if (!url || v.match || (command === 'release') !== !!limit)
+      throw new Error('INVALID_ARGUMENTS');
+    return importReleases(
+      url,
+      {
+        file,
+        countries,
+        limit,
+        maxLines,
+        batch: positive(v.batch ?? '100'),
+        timestamp: v.timestamp ?? null,
+      },
+      cancel.signal,
+      announce,
+    );
+  }
+  if (v.match) throw new Error('INVALID_ARGUMENTS');
   if (['recording', 'recording-all', 'recording-analyze'].includes(command)) {
     if (v.area || v['area-file'] !== undefined || v.all || v.genres)
       throw new Error('INVALID_ARGUMENTS');

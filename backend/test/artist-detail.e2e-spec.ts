@@ -427,7 +427,11 @@ describe('Public artist details (e2e)', () => {
         title: 'Edition',
         releaseGroupId: String(data.album.id),
         releaseYear: 2000,
-        associationTypes: ['RECORDING_CREDIT', 'RELEASE_CREDIT'],
+        associationTypes: [
+          'RECORDING_CREDIT',
+          'RELEASE_CREDIT',
+          'RELEASE_GROUP_CREDIT',
+        ],
       },
     ]);
     const { body: next } = await request(server)

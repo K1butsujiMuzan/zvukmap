@@ -26,7 +26,7 @@ export const initial = {
   batches: 0,
 };
 type Counters = typeof initial;
-type Work = {
+export type Work = {
   mbid: string;
   title: string;
   kind: string | null;
@@ -34,11 +34,12 @@ type Work = {
   artists: Set<number>;
 };
 
-async function persist(
+export async function persist(
   tx: Tx,
   groups: Map<string, Work>,
   observedAt: Date,
   c: Counters,
+  embedded = false,
 ) {
   if (!groups.size) return;
   const payload = JSON.stringify(
@@ -65,9 +66,9 @@ async function persist(
       SELECT a.id,'release_group_mbid',i.mbid,'NATIVE_ID','https://musicbrainz.org/release-group/'||i.mbid,now(),${sourceCode},${observedAt}
       FROM added a JOIN incoming i USING(id) RETURNING release_group_id
     ), changed AS (
-      UPDATE release_group g SET title=i.title,kind=coalesce(i.kind,g.kind),
-      first_release_year=coalesce(i.year,g.first_release_year),observed_at=${observedAt}
-      FROM incoming i WHERE g.id=i.existing AND g.source_code=${sourceCode} AND g.observed_at<${observedAt}
+      UPDATE release_group g SET title=CASE WHEN ${embedded} THEN g.title ELSE i.title END,kind=CASE WHEN ${embedded} THEN coalesce(g.kind,i.kind) ELSE coalesce(i.kind,g.kind) END,
+      first_release_year=CASE WHEN ${embedded} THEN coalesce(g.first_release_year,i.year) ELSE coalesce(i.year,g.first_release_year) END,observed_at=greatest(g.observed_at,${observedAt})
+      FROM incoming i WHERE g.id=i.existing AND g.source_code=${sourceCode} AND ((NOT ${embedded} AND g.observed_at<${observedAt}) OR (${embedded} AND ((g.kind IS NULL AND i.kind IS NOT NULL) OR (g.first_release_year IS NULL AND i.year IS NOT NULL))))
       RETURNING g.id
     ), credits AS (
       INSERT INTO release_group_artist(release_group_id,artist_id,source_code,observed_at)

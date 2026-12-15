@@ -19,6 +19,7 @@ import {
 } from './artist-music.dto.js';
 import {
   artistRecordings,
+  artistReleaseAccess,
   artistReleaseGroups,
   artistReleases,
   artistReleaseTracks,
@@ -198,23 +199,11 @@ export class ArtistMusicService {
     const editionId = positiveInt32(releaseId);
     const page = artistTrackPagination(query, id, editionId);
     return this.forArtist(id, async (tx) => {
-      const edition = await tx.release.findFirst({
-        where: {
-          id: editionId,
-          OR: [
-            { releaseArtists: { some: { artistId: id } } },
-            {
-              releaseTracks: {
-                some: {
-                  recording: { recordingArtists: { some: { artistId: id } } },
-                },
-              },
-            },
-          ],
-        },
-        select: { id: true },
-      });
-      if (!edition) throw new NotFoundException('Artist release not found');
+      const [access] = await tx.$queryRaw<{ allowed: boolean }[]>(
+        artistReleaseAccess(id, editionId),
+      );
+      if (!access.allowed)
+        throw new NotFoundException('Artist release not found');
       const rows = await tx.$queryRaw<TrackRow[]>(
         artistReleaseTracks(
           editionId,

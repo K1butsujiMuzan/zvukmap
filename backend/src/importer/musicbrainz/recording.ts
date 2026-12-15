@@ -9,7 +9,8 @@ const schema = z.object({
     .string()
     .trim()
     .min(1)
-    .refine((s) => !/[\0\p{Surrogate}]/u.test(s)),
+    .refine((s) => !/[\0\p{Surrogate}]/u.test(s))
+    .nullish(),
   length: z.unknown().optional(),
   isrcs: z.unknown().optional(),
   'artist-credit': z.unknown().optional(),
@@ -23,6 +24,12 @@ export function parseRecording(line: string | null) {
   } catch {
     return { kind: 'invalid' } as const;
   }
+  const row = normalizeRecording(raw);
+  if (row.kind !== 'recording') return row;
+  if (!row.title) return { kind: 'invalid' } as const;
+  return { ...row, title: row.title };
+}
+export function normalizeRecording(raw: unknown) {
   if (raw && typeof raw === 'object' && 'video' in raw && raw.video === true)
     return { kind: 'video' } as const;
   const result = schema.safeParse(raw);

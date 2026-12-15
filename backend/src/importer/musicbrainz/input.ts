@@ -2,7 +2,7 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { stat, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { nameKey } from '../../common/name-key.js';
 import { artistSchema } from '../../integrations/musicbrainz/dto.js';
@@ -46,7 +46,7 @@ export async function snapshot(file: string, signal: AbortSignal) {
 
 async function* bytes(
   file: string,
-  entity: 'artist' | 'area' | 'release-group' | 'recording',
+  entity: 'artist' | 'area' | 'release-group' | 'recording' | 'release',
   signal: AbortSignal,
 ) {
   if (!file.endsWith('.tar.xz')) {
@@ -57,6 +57,20 @@ async function* bytes(
   const child = spawn(tar, ['-xOqf', resolve(file), 'mbdump/' + entity], {
     stdio: ['ignore', 'pipe', 'ignore'],
   });
+  // Linux reports the decompressor separately from Node. Sampling is best effort.
+  let peak = 0;
+  const pid = child.pid;
+  const monitor =
+    entity === 'release' && process.platform === 'linux' && pid
+      ? setInterval(() => {
+          void readFile('/proc/' + pid + '/status', 'utf8')
+            .then((data) => {
+              const rss = Number(/^VmHWM:\s+(\d+)/m.exec(data)?.[1] ?? 0);
+              peak = Math.max(peak, rss);
+            })
+            .catch(() => {});
+        }, 1000).unref()
+      : undefined;
   const closed = new Promise<boolean>((done) => {
     child.once('error', () => done(false));
     child.once('close', (code) => done(code === 0));
@@ -70,6 +84,10 @@ async function* bytes(
     signal.throwIfAborted();
     if (!(await closed)) throw new Error('ARCHIVE_ERROR');
   } finally {
+    if (monitor) {
+      clearInterval(monitor);
+      if (peak) console.error(JSON.stringify({ tarPeakKiB: peak }));
+    }
     signal.removeEventListener('abort', stop);
     child.stdout.destroy();
     if (child.exitCode === null) stop();
@@ -77,17 +95,21 @@ async function* bytes(
   }
 }
 
-const maxLine = 16 * 1024 * 1024;
 export async function* lines(
   file: string,
   signal: AbortSignal,
-  entity: 'artist' | 'area' | 'release-group' | 'recording' = 'artist',
+  entity:
+    'artist' | 'area' | 'release-group' | 'recording' | 'release' = 'artist',
 ) {
+  const maxLine = (entity === 'release' ? 32 : 16) * 1024 * 1024;
   let pieces: Buffer[] = [];
   let size = 0;
   const decoder = new TextDecoder('utf8', { fatal: true });
   function decode() {
-    if (size > maxLine) return null;
+    if (size > maxLine) {
+      if (entity === 'release') throw new Error('RELEASE_LINE_TOO_LARGE');
+      return null;
+    }
     try {
       return decoder.decode(Buffer.concat(pieces, size));
     } catch {

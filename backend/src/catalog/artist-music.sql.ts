@@ -1,6 +1,6 @@
 import { Prisma } from '../generated/prisma/client.js';
 
-function releaseAssociations(artistId: number, after: number) {
+function editionAndRecordingCredits(artistId: number, after: number) {
   return Prisma.sql`
     SELECT credit.release_id AS id, 'RELEASE_CREDIT'::text AS type
     FROM release_artist credit
@@ -15,16 +15,19 @@ function releaseAssociations(artistId: number, after: number) {
   `;
 }
 
-function groupReleaseAssociations(
-  artistId: number,
-  groupId: number,
-  after: number,
-) {
-  // Start with the requested group's editions before checking either kind of credit.
+function scopedReleaseAssociations(artistId: number, scope: Prisma.Sql) {
+  // Filter the candidate editions before looking up their credits.
   return Prisma.sql`
     WITH candidates AS MATERIALIZED (
-      SELECT id FROM release WHERE group_id = ${groupId} AND id > ${after}
+      SELECT id, group_id FROM release WHERE ${scope}
     )
+    SELECT edition.id, 'RELEASE_GROUP_CREDIT'::text AS type
+    FROM candidates edition
+    WHERE EXISTS (
+      SELECT 1 FROM release_group_artist credit
+      WHERE credit.release_group_id = edition.group_id AND credit.artist_id = ${artistId}
+    )
+    UNION ALL
     SELECT edition.id, 'RELEASE_CREDIT'::text AS type
     FROM candidates edition
     WHERE EXISTS (
@@ -54,7 +57,7 @@ export function artistReleaseGroups(
       WHERE credit.artist_id = ${artistId} AND credit.release_group_id > ${after}
       UNION ALL
       SELECT edition.group_id AS id, credit.type
-      FROM (${releaseAssociations(artistId, 0)}) credit
+      FROM (${editionAndRecordingCredits(artistId, 0)}) credit
       JOIN release edition ON edition.id = credit.id
       WHERE edition.group_id > ${after}
     ), page AS (
@@ -78,17 +81,35 @@ export function artistReleases(
 ) {
   const associations =
     groupId === null
-      ? releaseAssociations(artistId, after)
-      : groupReleaseAssociations(artistId, groupId, after);
+      ? Prisma.sql`
+          SELECT edition.id, 'RELEASE_GROUP_CREDIT'::text AS type
+          FROM (
+            SELECT DISTINCT release_group_id FROM release_group_artist WHERE artist_id = ${artistId}
+          ) credit
+          JOIN release edition ON edition.group_id = credit.release_group_id
+          WHERE edition.id > ${after}
+          UNION ALL
+          ${editionAndRecordingCredits(artistId, after)}
+        `
+      : scopedReleaseAssociations(
+          artistId,
+          Prisma.sql`group_id = ${groupId} AND id > ${after}`,
+        );
   return Prisma.sql`
+    WITH page AS MATERIALIZED (
+      SELECT credit.id, array_agg(DISTINCT credit.type ORDER BY credit.type) AS "associationTypes"
+      FROM (${associations}) credit
+      GROUP BY credit.id
+      ORDER BY credit.id
+      LIMIT ${take}
+    )
     SELECT edition.id, edition.title, edition.release_year AS "releaseYear",
-      edition.group_id AS "releaseGroupId",
-      array_agg(DISTINCT credit.type ORDER BY credit.type) AS "associationTypes"
-    FROM (${associations}) credit
-    JOIN release edition ON edition.id = credit.id
-    GROUP BY edition.id
+      edition.group_id AS "releaseGroupId", page."associationTypes"
+    FROM page
+    JOIN LATERAL (
+      SELECT id, title, release_year, group_id FROM release WHERE id = page.id LIMIT 1
+    ) edition ON true
     ORDER BY edition.id
-    LIMIT ${take}
   `;
 }
 
@@ -107,6 +128,14 @@ export function artistRecordings(
     SELECT recording.id, recording.title, recording.duration_ms AS "durationMs"
     FROM page JOIN recording ON recording.id = page.recording_id
     ORDER BY recording.id
+  `;
+}
+
+export function artistReleaseAccess(artistId: number, releaseId: number) {
+  return Prisma.sql`
+    SELECT EXISTS (
+      ${scopedReleaseAssociations(artistId, Prisma.sql`id = ${releaseId}`)}
+    ) AS allowed
   `;
 }
 

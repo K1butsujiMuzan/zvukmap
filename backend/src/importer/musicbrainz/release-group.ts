@@ -16,7 +16,7 @@ const schema = z.object({
   'artist-credit': z.array(z.object({ artist: z.object({ id: mbid }) })).min(1),
   'first-release-date': z.unknown().optional(),
 });
-const kinds = new Map([
+export const kinds = new Map([
   ['Album', 'ALBUM'],
   ['EP', 'EP'],
   ['Single', 'SINGLE'],

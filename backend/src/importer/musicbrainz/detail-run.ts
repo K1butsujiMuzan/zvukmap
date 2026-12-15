@@ -8,6 +8,14 @@ const settings = options
   .omit({ areaFile: true })
   .extend({ maxLines: z.int().positive().nullable().optional() });
 const schema = settings.extend({
+  metadata: z
+    .object({
+      timestamp: z.string(),
+      replication: z.string(),
+      schema: z.string(),
+    })
+    .nullable()
+    .optional(),
   sha256: z.hash('sha256'),
   observedAt: z.iso.datetime(),
 });
@@ -26,13 +34,17 @@ type Base = {
   withoutLocalArtists: number;
 };
 export function detailRunner<Row, C extends Base & Record<string, number>>(
-  entity: 'release-group' | 'recording',
+  entity: 'release-group' | 'recording' | 'release',
   rulesVersion: string,
   initial: C,
   parse: (line: string | null) => Row,
   save: (tx: Tx, id: number, c: C, rows: Row[], params: Params) => Promise<C>,
   factCount: (row: Row) => number = () => 0,
   maxFacts = Infinity,
+  extra?: {
+    weight: (row: Row) => [number, number];
+    check: () => Promise<void>;
+  },
 ) {
   function key(p: Params) {
     return entity + ':' + hash(JSON.stringify(p));
@@ -44,7 +56,7 @@ export function detailRunner<Row, C extends Base & Record<string, number>>(
     });
     const scope = run.scopes[0];
     const params = schema.parse(run.params);
-    if ((entity === 'recording') !== (params.maxLines !== undefined))
+    if ((entity !== 'release-group') !== (params.maxLines !== undefined))
       throw new Error('INVALID_PROGRESS');
     if (
       !scope ||
@@ -144,7 +156,7 @@ export function detailRunner<Row, C extends Base & Record<string, number>>(
         throw new Error('NOT_RESUMABLE');
       const config = saved?.params ?? settings.parse(input);
       const { file, batch, limit, maxLines } = config;
-      if ((entity === 'recording') !== (maxLines !== undefined))
+      if ((entity !== 'release-group') !== (maxLines !== undefined))
         throw new Error('INVALID_ARGUMENTS');
       const { before, sha256, metadata } = await snapshot(file, signal);
       const timestamp = metadata?.timestamp ?? config.timestamp;
@@ -152,11 +164,17 @@ export function detailRunner<Row, C extends Base & Record<string, number>>(
         throw new Error('INVALID_TIMESTAMP');
       const params = schema.parse({
         ...config,
+        ...(entity === 'release' ? { metadata } : {}),
         sha256,
         observedAt: new Date(timestamp).toISOString(),
       });
-      if (saved && key(saved.params) !== key(params))
+      if (saved && key(saved.params) !== key(params)) {
+        if (entity === 'release')
+          await write((tx) =>
+            checkpoint(tx, saved.id, saved.counters, 'FAILED', 'INPUT_CHANGED'),
+          );
         throw new Error('INPUT_CHANGED');
+      }
       const run = saved ?? (await write((tx) => start(tx, params)));
       const { id } = run;
       let c = run.counters;
@@ -164,18 +182,34 @@ export function detailRunner<Row, C extends Base & Record<string, number>>(
       try {
         if (saved) await write((tx) => checkpoint(tx, id, c, 'RUNNING', null));
         onStart(id);
+        await extra?.check();
         let position = 0,
           bytes = 0;
-        let facts = 0;
+        let facts = 0,
+          credits = 0,
+          codes = 0;
+        let lastLog = performance.now();
         let rows: Row[] = [];
         async function flush() {
           signal.throwIfAborted();
           if ((await identity(file)) !== before)
             throw new Error('INPUT_CHANGED');
+          await extra?.check();
           failure = 'WRITE_ERROR';
           c = await write((tx) => save(tx, id, c, rows, params));
           rows = [];
-          facts = 0;
+          facts = credits = codes = 0;
+          if (extra && performance.now() - lastLog >= 30000) {
+            console.error(
+              JSON.stringify({
+                id,
+                processed: c.processed,
+                selected: c.selected,
+                rss: process.memoryUsage().rss,
+              }),
+            );
+            lastLog = performance.now();
+          }
           bytes = 0;
           failure = 'READ_ERROR';
           onCommit?.(c.processed);
@@ -189,9 +223,13 @@ export function detailRunner<Row, C extends Base & Record<string, number>>(
             const row = parse(line);
             const size = line ? Buffer.byteLength(line) : 0;
             const count = factCount(row);
+            const [a, b] = extra?.weight(row) ?? [0, 0];
             if (
               rows.length &&
-              (bytes + size > 8 * 1024 * 1024 || facts + count > maxFacts)
+              (bytes + size > 8 * 1024 * 1024 ||
+                facts + count > maxFacts ||
+                credits + a > 8192 ||
+                codes + b > 8192)
             ) {
               await flush();
               if (c.selected === limit) break;
@@ -199,6 +237,8 @@ export function detailRunner<Row, C extends Base & Record<string, number>>(
             rows.push(row);
             bytes += size;
             facts += count;
+            credits += a;
+            codes += b;
             if (
               rows.length >= batch ||
               bytes >= 8 * 1024 * 1024 ||
@@ -229,6 +269,16 @@ export function detailRunner<Row, C extends Base & Record<string, number>>(
         };
       } catch (error) {
         if (!lost.aborted) {
+          if (
+            error instanceof Error &&
+            [
+              'LOW_DISK_SPACE',
+              'DISK_CHECK_FAILED',
+              'RELEASE_LINE_TOO_LARGE',
+              'ARCHIVE_ERROR',
+            ].includes(error.message)
+          )
+            failure = error.message;
           const changed =
             error instanceof Error && error.message === 'INPUT_CHANGED';
           await write((tx) =>

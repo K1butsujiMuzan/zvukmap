@@ -39,9 +39,6 @@ const associationTypes = [
 ] as const;
 export type AssociationType = (typeof associationTypes)[number];
 
-const releaseAssociationTypes = ['RELEASE_CREDIT', 'RECORDING_CREDIT'] as const;
-export type ReleaseAssociationType = (typeof releaseAssociationTypes)[number];
-
 const releaseGroupKinds = ['ALBUM', 'EP', 'SINGLE', 'OTHER'] as const;
 export type ReleaseGroupKind = (typeof releaseGroupKinds)[number];
 
@@ -75,8 +72,8 @@ export class ArtistRelease {
   @ApiProperty({ type: String, nullable: true })
   releaseGroupId!: string | null;
 
-  @ApiProperty({ enum: releaseAssociationTypes, isArray: true })
-  associationTypes!: ReleaseAssociationType[];
+  @ApiProperty({ enum: associationTypes, isArray: true })
+  associationTypes!: AssociationType[];
 }
 
 export const playbackKinds = ['EMBED', 'PREVIEW', 'EXTERNAL_LINK'] as const;
