@@ -30,13 +30,6 @@ html:has(.map) {
   );
 }
 
-.themeControl {
-  position: absolute;
-  z-index: 1;
-  inset-block-start: max(16px, env(safe-area-inset-top));
-  inset-inline-end: max(16px, env(safe-area-inset-right));
-}
-
 .viewport {
   display: block;
   inline-size: 100%;
@@ -276,8 +269,7 @@ html:has(.map) {
   }
 }
 
-.catalogLink,
-.passportLink {
+.catalogLink {
   color: var(--color-accent);
   font-size: 13px;
   text-decoration: none;
@@ -292,7 +284,10 @@ html:has(.map) {
   }
 }
 
-.passportLink {
+.placeLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 12px;
   margin-block-end: 16px;
   font-weight: 650;
 }

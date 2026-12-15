@@ -3,4 +3,5 @@ export const PAGES_CONFIG = {
   ARTISTS: '/artists',
   CITIES: '/cities',
   ANALYTICS: '/analytics',
+  TOURS: '/tours',
 }

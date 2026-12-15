@@ -12,6 +12,7 @@ import { analyticsUrl } from '@/utils/analytics-url'
 import { artistCatalogUrl, artistProfileUrl } from '@/utils/artist-catalog-url'
 import { cityPassportUrl } from '@/utils/city-urls'
 import { hasArtistFilters } from '@/utils/filter-artists'
+import { tourUrl } from '@/utils/tour-url'
 
 import { getArtistsAtPlace } from './data/catalog-geography'
 import type { CatalogCity } from './data/catalog-geography'
@@ -172,12 +173,17 @@ export function PlaceResults({
       ) : (
         <>
           {place.kind === 'city' && (
-            <Link
-              className={styles.passportLink}
-              href={cityPassportUrl(place.id, filters.genreId)}
-            >
-              Открыть музыкальный паспорт →
-            </Link>
+            <div className={styles.placeLinks}>
+              <Link
+                className={styles.catalogLink}
+                href={cityPassportUrl(place.id, filters.genreId)}
+              >
+                Открыть музыкальный паспорт →
+              </Link>
+              <Link className={styles.catalogLink} href={tourUrl([place.id])}>
+                Добавить в маршрут →
+              </Link>
+            </div>
           )}
           {place.kind === 'region' &&
             regionActions &&

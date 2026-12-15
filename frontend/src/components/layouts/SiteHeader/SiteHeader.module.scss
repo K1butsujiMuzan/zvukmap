@@ -1,0 +1,49 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-block-size: var(--section-header-height);
+  margin-block-end: var(--section-header-gap);
+
+  &[data-floating] {
+    position: absolute;
+    z-index: 3;
+    inset-block-start: max(var(--layout-gutter), env(safe-area-inset-top));
+    inset-inline: max(var(--layout-gutter), env(safe-area-inset-left))
+      max(var(--layout-gutter), env(safe-area-inset-right));
+    margin: 0;
+    pointer-events: none;
+
+    > * {
+      pointer-events: auto;
+    }
+  }
+}
+
+.brand {
+  align-items: center;
+  gap: 10px;
+  padding: 5px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 23px;
+  background: var(--color-surface);
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 720;
+  text-decoration: none;
+  transition-property: border-color;
+
+  &:hover {
+    border-color: var(--color-accent);
+  }
+}
+
+.mark {
+  inline-size: 40px;
+  block-size: 40px;
+  color: var(--color-brand-mark);
+}
+
+.accent {
+  fill: var(--color-cyan);
+}

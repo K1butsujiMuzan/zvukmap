@@ -13,6 +13,7 @@ import { artistCatalogUrl, artistProfileUrl } from '@/utils/artist-catalog-url'
 import { formatCount, summarizeArtists } from '@/utils/catalog-metrics'
 import { cityMapUrl, cityPassportUrl } from '@/utils/city-urls'
 import { filterArtists } from '@/utils/filter-artists'
+import { tourUrl } from '@/utils/tour-url'
 
 import { ArtistCard } from '../Artists/ArtistCard'
 import { MapIcon } from '../MusicMap/MapIcon'
@@ -106,22 +107,31 @@ async function CityPassportContent({ params, searchParams }: CityPageProps) {
               </p>
             )}
           </div>
-          {total > 0 && (
+          {(total > 0 || city.coordinates) && (
             <div className={styles.actions}>
-              <Link
-                className={styles.primary}
-                href={artistCatalogUrl({ cityId })}
-              >
-                <MapIcon name="artists" />
-                Все исполнители <span aria-hidden="true">→</span>
-              </Link>
-              <Link
-                className={styles.secondary}
-                href={analyticsUrl({ ...filter, tab: 'comparison' })}
-              >
-                <MapIcon name="analytics" />
-                Сравнить территории
-              </Link>
+              {total > 0 && (
+                <>
+                  <Link
+                    className={styles.primary}
+                    href={artistCatalogUrl({ cityId })}
+                  >
+                    <MapIcon name="artists" /> Все исполнители{' '}
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                  <Link
+                    className={styles.secondary}
+                    href={analyticsUrl({ ...filter, tab: 'comparison' })}
+                  >
+                    <MapIcon name="analytics" /> Сравнить территории
+                  </Link>
+                </>
+              )}
+              {city.coordinates && (
+                <Link className={styles.secondary} href={tourUrl([cityId])}>
+                  <MapIcon name="tours" />
+                  Добавить в маршрут
+                </Link>
+              )}
             </div>
           )}
         </div>

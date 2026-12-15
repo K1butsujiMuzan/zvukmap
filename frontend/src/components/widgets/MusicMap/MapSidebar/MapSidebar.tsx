@@ -23,7 +23,7 @@ const sections = [
   { icon: 'map', name: 'Карта', href: PAGES_CONFIG.MAIN },
   { icon: 'artists', name: 'Исполнители', href: PAGES_CONFIG.ARTISTS },
   { icon: 'analytics', name: 'Аналитика', href: PAGES_CONFIG.ANALYTICS },
-  { icon: 'tours', name: 'Гастроли', href: undefined },
+  { icon: 'tours', name: 'Гастроли', href: PAGES_CONFIG.TOURS },
   { icon: 'cities', name: 'Города', href: PAGES_CONFIG.CITIES },
 ] as const
 
@@ -40,31 +40,18 @@ export function SectionSidebar({ current }: { current: Section }) {
 function Sections({ current }: { current: Section }) {
   return (
     <nav className={styles.items} aria-label="Разделы">
-      {sections.map(({ icon, name, href }) =>
-        href ? (
-          <Link
-            key={icon}
-            href={href}
-            className={styles.item}
-            aria-current={current === icon ? 'page' : undefined}
-            aria-label={name}
-            title={name}
-          >
-            <MapIcon name={icon} />
-          </Link>
-        ) : (
-          <button
-            key={icon}
-            type="button"
-            className={styles.item}
-            disabled
-            aria-label={name}
-            title={name}
-          >
-            <MapIcon name={icon} />
-          </button>
-        )
-      )}
+      {sections.map(({ icon, name, href }) => (
+        <Link
+          key={icon}
+          href={href}
+          className={styles.item}
+          aria-current={current === icon ? 'page' : undefined}
+          aria-label={name}
+          title={name}
+        >
+          <MapIcon name={icon} />
+        </Link>
+      ))}
     </nav>
   )
 }

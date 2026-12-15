@@ -1,5 +1,6 @@
 .select {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 5px;
   min-inline-size: 0;
@@ -17,6 +18,7 @@
   justify-content: space-between;
   gap: 8px;
   inline-size: 100%;
+  min-inline-size: 0;
   min-block-size: var(--select-block-size, 40px);
   padding: 5px 11px;
   border: 1px solid var(--color-border);
