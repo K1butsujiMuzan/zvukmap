@@ -1,6 +1,6 @@
-@use './functions';
-@use './mixins';
-@use './media';
+@use 'functions';
+@use 'mixins';
+@use 'media';
 
 .no-scroll {
   overflow: hidden;

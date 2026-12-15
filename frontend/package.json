@@ -6,10 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "format": "prettier . --write",
+    "format": "prettier .. --write",
     "lint:scss": "stylelint \"**/*.scss\"",
-    "lint:js": "eslint .",
-    "lint": "eslint . && stylelint \"**/*.scss\""
+    "lint:js": "eslint ..",
+    "lint": "eslint .. && stylelint \"**/*.scss\""
   },
   "dependencies": {
     "d3-geo": "^3.1.1",
