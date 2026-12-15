@@ -51,17 +51,17 @@ export function GenreResults({
 
       <CatalogTotals artists={artists.length} cities={cities.size} />
 
-      <h2 className={mapStyles.resultsTitle}>Города по числу групп</h2>
+      <h2 className={mapStyles.resultsTitle}>Города по числу исполнителей</h2>
       {cities.size ? (
         <CatalogCityRanking cities={cities} onSelectCity={onSelectCity} />
       ) : (
         <p className={mapStyles.empty}>
-          В каталоге пока нет групп этого жанра.
+          По выбранным фильтрам исполнителей нет.
         </p>
       )}
 
       <button type="button" className={styles.action} onClick={onClear}>
-        Сбросить фильтр
+        Сбросить жанр
       </button>
     </aside>
   )

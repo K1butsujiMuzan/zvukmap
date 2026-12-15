@@ -7,6 +7,8 @@ import styles from './MapBottomPanels.module.scss'
 type Props = {
   isHidden: boolean
   genreName?: string
+  otherFilterCount: number
+  isFilteredCatalogEmpty: boolean
   level: 'Города' | 'Регионы'
   isGenreOverviewOpen: boolean
   onToggleGenreOverview: () => void
@@ -14,13 +16,15 @@ type Props = {
 
 const legendItems = [
   { style: 'city', label: 'Город' },
-  { style: 'catalogCity', label: 'Город с группами' },
+  { style: 'catalogCity', label: 'Город с исполнителями' },
   { style: 'region', label: 'Выбранный регион' },
 ] as const
 
 export function MapBottomPanels({
   isHidden,
   genreName,
+  otherFilterCount,
+  isFilteredCatalogEmpty,
   level,
   isGenreOverviewOpen,
   onToggleGenreOverview,
@@ -37,6 +41,8 @@ export function MapBottomPanels({
       <MapIcon name="location" />
       <span className={styles.locationText}>
         {genreName ?? 'Все жанры'} · {level}
+        {otherFilterCount > 0 && ` · Фильтры (${otherFilterCount})`}
+        {isFilteredCatalogEmpty && ' · Нет совпадений'}
       </span>
     </>
   )

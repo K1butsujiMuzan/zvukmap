@@ -25,9 +25,10 @@ type RegionActions = {
 export function PlaceResults({
   place,
   artist,
-  catalogArtists,
+  artistsWithoutGenreFilter,
   filteredArtists,
   activeGenre,
+  hasFilters,
   isCatalogLoading,
   catalogError,
   onRetry,
@@ -38,9 +39,10 @@ export function PlaceResults({
 }: {
   place: MapPlace
   artist?: Artist
-  catalogArtists: readonly Artist[]
+  artistsWithoutGenreFilter: readonly Artist[]
   filteredArtists: readonly Artist[]
   activeGenre?: MusicGenre
+  hasFilters: boolean
   isCatalogLoading: boolean
   catalogError: boolean
   onRetry: () => void
@@ -56,20 +58,22 @@ export function PlaceResults({
   const regionalArtists = useMemo(
     () =>
       !artist && place.kind === 'region' && activeGenre
-        ? getArtistsAtPlace(catalogArtists, place)
+        ? getArtistsAtPlace(artistsWithoutGenreFilter, place)
         : artists,
-    [activeGenre, artist, artists, catalogArtists, place]
+    [activeGenre, artist, artists, artistsWithoutGenreFilter, place]
   )
 
   return (
     <aside
       className={styles.results}
-      aria-label={artist ? 'Предпросмотр группы' : 'Группы выбранного места'}
+      aria-label={
+        artist ? 'Предпросмотр исполнителя' : 'Исполнители выбранного места'
+      }
     >
       <header className={styles.resultsHeader}>
         <div>
           <p className={styles.placeKind}>
-            {artist ? 'Группа' : placeKinds[place.kind]}
+            {artist ? artistKinds[artist.kind] : placeKinds[place.kind]}
           </p>
           <h1 className={styles.placeName}>{artist?.name ?? place.name}</h1>
         </div>
@@ -77,7 +81,7 @@ export function PlaceResults({
           type="button"
           className={styles.close}
           aria-label={
-            artist ? 'Закрыть предпросмотр группы' : 'Закрыть список групп'
+            artist ? 'Закрыть предпросмотр' : 'Закрыть список исполнителей'
           }
           onClick={onClose}
         >
@@ -151,7 +155,7 @@ export function PlaceResults({
               />
             )}
           <h2 className={styles.resultsTitle}>
-            {activeGenre ? `Группы · ${activeGenre.name}` : 'Группы'}
+            {activeGenre ? `Исполнители · ${activeGenre.name}` : 'Исполнители'}
           </h2>
           {catalogError ? (
             <div className={styles.empty} role="status">
@@ -188,6 +192,7 @@ export function PlaceResults({
                   <p>
                     {[
                       place.kind === 'city' ? undefined : entry.origin.cityName,
+                      artistKinds[entry.kind],
                       entry.genres[0]?.name,
                     ]
                       .filter(Boolean)
@@ -199,9 +204,9 @@ export function PlaceResults({
             </ul>
           ) : (
             <p className={styles.empty}>
-              {activeGenre
-                ? 'В этом месте нет групп выбранного жанра.'
-                : 'Для этого места пока нет групп.'}
+              {hasFilters
+                ? 'Для этого места нет исполнителей по выбранным фильтрам.'
+                : 'Для этого места пока нет исполнителей.'}
             </p>
           )}
         </>
@@ -210,15 +215,28 @@ export function PlaceResults({
   )
 }
 
+const artistKinds = {
+  group: 'Музыкальная группа',
+  solo: 'Сольный исполнитель',
+}
+
 function ArtistLinks({ artist }: { artist: Artist }) {
+  if (!artist.listenUrl && !artist.profileUrl) {
+    return null
+  }
+
   return (
     <div className={styles.artistLinks}>
-      <a href={artist.listenUrl} target="_blank" rel="noreferrer">
-        Слушать
-      </a>
-      <a href={artist.profileUrl} target="_blank" rel="noreferrer">
-        О группе
-      </a>
+      {artist.listenUrl && (
+        <a href={artist.listenUrl} target="_blank" rel="noreferrer">
+          Слушать
+        </a>
+      )}
+      {artist.profileUrl && (
+        <a href={artist.profileUrl} target="_blank" rel="noreferrer">
+          {artist.kind === 'group' ? 'О группе' : 'Профиль'}
+        </a>
+      )}
     </div>
   )
 }

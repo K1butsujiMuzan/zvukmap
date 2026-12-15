@@ -6,7 +6,12 @@ import type { KeyboardEvent } from 'react'
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch/ThemeSwitch'
 import { getMusicCatalog } from '@/services/music-catalog/get-music-catalog'
 import type { MapPlace } from '@/shared/types/map-place'
-import type { Artist, MusicCatalog } from '@/shared/types/music-catalog'
+import type {
+  Artist,
+  ArtistFilters,
+  MusicCatalog,
+} from '@/shared/types/music-catalog'
+import { filterArtists } from '@/utils/filter-artists'
 
 import { countArtistsByCity } from './data/catalog-geography'
 import type { CatalogCity } from './data/catalog-geography'
@@ -36,7 +41,7 @@ export function MusicMap() {
   const [world, setWorld] = useState<World>()
   const [details, setDetails] = useState<WorldDetails>()
   const [catalog, setCatalog] = useState<MusicCatalog>()
-  const [genreId, setGenreId] = useState<string>()
+  const [filters, setFilters] = useState<ArtistFilters>({})
   const [selected, setSelected] = useState<Selection>()
   const [isMapOnly, setIsMapOnly] = useState(false)
   const [activeTool, setActiveTool] = useState<MapTool>()
@@ -48,9 +53,13 @@ export function MusicMap() {
   const navigation = useMapNavigation(viewport)
   const { size, view } = navigation
   const needsDetails = Boolean(size.width && view.k / fitWorld(size) >= 1.6)
-  const activeGenre = catalog?.genres.find((genre) => genre.id === genreId)
+  const filterCount = Object.values(filters).filter(Boolean).length
+  const hasFilters = filterCount > 0
+  const activeGenre = catalog?.genres.find(
+    (genre) => genre.id === filters.genreId
+  )
   const shouldLoadDetails =
-    needsDetails || Boolean(activeGenre) || Boolean(activeTool && !isMapOnly)
+    needsDetails || hasFilters || Boolean(activeTool && !isMapOnly)
   const visibleSelection =
     !isMapOnly && selected?.kind === 'place' ? selected : undefined
   const backRegion = visibleSelection?.returnRegion
@@ -58,13 +67,15 @@ export function MusicMap() {
     !isMapOnly && selected?.kind === 'genre' ? activeGenre : undefined
   const catalogArtists = catalog?.artists ?? EMPTY_ARTISTS
   const filteredArtists = useMemo(
+    () => filterArtists(catalogArtists, filters),
+    [catalogArtists, filters]
+  )
+  const artistsWithoutGenreFilter = useMemo(
     () =>
-      genreId
-        ? catalogArtists.filter((artist) =>
-            artist.genres.some((genre) => genre.id === genreId)
-          )
-        : catalogArtists,
-    [catalogArtists, genreId]
+      filters.genreId
+        ? filterArtists(catalogArtists, { ...filters, genreId: undefined })
+        : filteredArtists,
+    [catalogArtists, filteredArtists, filters]
   )
   const catalogCities = useMemo(
     () => countArtistsByCity(filteredArtists),
@@ -174,19 +185,32 @@ export function MusicMap() {
   }
 
   function clearGenre() {
-    setGenreId(undefined)
+    setFilters((current) => ({ ...current, genreId: undefined }))
     if (selected?.kind === 'genre') {
       setSelected(undefined)
     }
   }
 
-  function applyGenre(nextGenreId?: string) {
-    if (nextGenreId) {
-      setGenreId(nextGenreId)
-      setSelected({ kind: 'genre' })
-    } else {
-      clearGenre()
+  function clearFilters() {
+    setFilters({})
+    if (selected?.kind === 'genre') {
+      setSelected(undefined)
     }
+  }
+
+  function applyFilters(next: ArtistFilters) {
+    setFilters(next)
+    if (next.genreId) {
+      setSelected({ kind: 'genre' })
+    } else if (selected?.kind === 'genre') {
+      setSelected(undefined)
+    } else if (
+      selected?.artist &&
+      !filterArtists([selected.artist], next).length
+    ) {
+      setSelected({ ...selected, artist: undefined })
+    }
+
     setActiveTool(undefined)
     viewport.current?.focus()
   }
@@ -287,15 +311,16 @@ export function MusicMap() {
           world={world}
           details={details}
           artists={filteredArtists}
-          genres={catalog?.genres}
+          catalog={catalog}
+          filters={filters}
           activeGenre={activeGenre}
           activeTool={activeTool}
           isHidden={isMapOnly}
           hasError={mapError || detailError}
           catalogError={catalogError}
           onToolChange={setActiveTool}
-          onApplyGenre={applyGenre}
-          onClearGenre={clearGenre}
+          onApplyFilters={applyFilters}
+          onClearFilters={clearFilters}
           onSelect={selectSearchResult}
           onRetry={retryMapData}
         />
@@ -316,6 +341,8 @@ export function MusicMap() {
         <MapBottomPanels
           isHidden={isMapOnly}
           genreName={activeGenre?.name}
+          otherFilterCount={filterCount - Number(Boolean(activeGenre))}
+          isFilteredCatalogEmpty={hasFilters && !filteredArtists.length}
           level={
             visibleSelection?.place.kind === 'region' ? 'Регионы' : 'Города'
           }
@@ -354,13 +381,13 @@ export function MusicMap() {
               size={size}
               view={view}
               catalogCities={catalogCities}
-              hasGenreFilter={Boolean(activeGenre)}
+              hasFilters={hasFilters}
               selected={visibleSelection?.place}
               onSelect={isMapOnly ? undefined : selectPlace}
             />
           )}
         </svg>
-        {(mapError || ((needsDetails || activeGenre) && detailError)) && (
+        {(mapError || ((needsDetails || hasFilters) && detailError)) && (
           <div className={styles.status} role="status">
             {mapError
               ? 'Не удалось загрузить карту.'
@@ -389,9 +416,10 @@ export function MusicMap() {
         <PlaceResults
           place={visibleSelection.place}
           artist={visibleSelection.artist}
-          catalogArtists={catalogArtists}
+          artistsWithoutGenreFilter={artistsWithoutGenreFilter}
           filteredArtists={filteredArtists}
           activeGenre={activeGenre}
+          hasFilters={hasFilters}
           isCatalogLoading={!catalog}
           catalogError={catalogError}
           onRetry={retryMapData}
@@ -404,9 +432,11 @@ export function MusicMap() {
             visibleSelection.place.kind === 'region'
               ? {
                   onSelectGenre: (genre) =>
-                    setGenreId((previous) =>
-                      previous === genre.id ? undefined : genre.id
-                    ),
+                    setFilters((current) => ({
+                      ...current,
+                      genreId:
+                        current.genreId === genre.id ? undefined : genre.id,
+                    })),
                   onClearGenre: clearGenre,
                   onSelectCity: selectCatalogCity,
                   onSelectArtist: (artist) =>
@@ -426,6 +456,8 @@ export function MusicMap() {
             (visibleSelection.artist
               ? `Выбран исполнитель: ${visibleSelection.artist.name}`
               : `Выбрано место: ${visibleSelection.place.name}`)}
+        {hasFilters &&
+          `Исполнителей по выбранным фильтрам — ${filteredArtists.length}.`}
       </span>
     </main>
   )

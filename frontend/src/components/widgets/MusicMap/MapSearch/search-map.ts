@@ -45,7 +45,7 @@ export function makeSearchIndex(
   world: World,
   details: WorldDetails,
   artists: readonly Artist[],
-  hasGenreFilter: boolean
+  hasFilters: boolean
 ): SearchEntry[] {
   const countries = new Map(
     world.countries.map(({ place }) => [place.id, place.name])
@@ -56,10 +56,10 @@ export function makeSearchIndex(
   const cities = new Map(details.cities.map((city) => [city.place.id, city]))
   const matchingCities = new Set(artists.map(({ origin }) => origin.cityId))
   const matchingRegions = new Set(artists.map(({ origin }) => origin.regionId))
-  const searchCities = hasGenreFilter
+  const searchCities = hasFilters
     ? details.cities.filter(({ place }) => matchingCities.has(place.id))
     : details.cities
-  const searchRegions = hasGenreFilter
+  const searchRegions = hasFilters
     ? details.regions.filter(({ place }) => matchingRegions.has(place.id))
     : details.regions
 

@@ -1,13 +1,19 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 
-import type { Artist, MusicGenre } from '@/shared/types/music-catalog'
+import type {
+  Artist,
+  ArtistFilters,
+  MusicCatalog,
+  MusicGenre,
+} from '@/shared/types/music-catalog'
+import { hasArtistFilters } from '@/utils/filter-artists'
 
 import { MapIcon } from '../MapIcon'
 import { MapSidebar } from '../MapSidebar/MapSidebar'
 import type { MapTool } from '../MapSidebar/MapSidebar'
 import type { World, WorldDetails } from '../project-map'
-import { GenreFilter } from './GenreFilter'
+import { CatalogFilter } from './CatalogFilter'
 import {
   categories,
   makeSearchIndex,
@@ -24,15 +30,16 @@ type Props = {
   world?: World
   details?: WorldDetails
   artists: readonly Artist[]
-  genres?: readonly MusicGenre[]
+  catalog?: MusicCatalog
+  filters: ArtistFilters
   activeGenre?: MusicGenre
   activeTool?: MapTool
   isHidden: boolean
   hasError: boolean
   catalogError: boolean
   onToolChange: (tool?: MapTool) => void
-  onApplyGenre: (genreId?: string) => void
-  onClearGenre: () => void
+  onApplyFilters: (filters: ArtistFilters) => void
+  onClearFilters: () => void
   onSelect: (result: MapSearchResult) => void
   onRetry: () => void
 }
@@ -41,15 +48,16 @@ export function MapSearch({
   world,
   details,
   artists,
-  genres,
+  catalog,
+  filters,
   activeGenre,
   activeTool,
   isHidden,
   hasError,
   catalogError,
   onToolChange,
-  onApplyGenre,
-  onClearGenre,
+  onApplyFilters,
+  onClearFilters,
   onSelect,
   onRetry,
 }: Props) {
@@ -62,7 +70,7 @@ export function MapSearch({
   const resultsViewport = useRef<HTMLDivElement>(null)
   const panelId = useId()
   const searchIsVisible = activeTool === 'search' && !isHidden
-  const hasGenreFilter = Boolean(activeGenre)
+  const hasFilters = hasArtistFilters(filters)
 
   useEffect(() => {
     if (searchIsVisible) {
@@ -73,9 +81,9 @@ export function MapSearch({
   const index = useMemo(
     () =>
       world && details && searchIsVisible
-        ? makeSearchIndex(world, details, artists, hasGenreFilter)
+        ? makeSearchIndex(world, details, artists, hasFilters)
         : undefined,
-    [world, details, artists, hasGenreFilter, searchIsVisible]
+    [world, details, artists, hasFilters, searchIsVisible]
   )
   const normalizedQuery = normalizeSearch(query)
   const sections = useMemo(
@@ -171,13 +179,13 @@ export function MapSearch({
           </div>
 
           {activeTool === 'filters' ? (
-            <GenreFilter
-              key={activeGenre?.id ?? ''}
-              genres={genres}
-              activeGenreId={activeGenre?.id}
+            <CatalogFilter
+              key={JSON.stringify(filters)}
+              catalog={catalog}
+              filters={filters}
               hasError={catalogError}
-              onApply={onApplyGenre}
-              onClear={onClearGenre}
+              onApply={onApplyFilters}
+              onClear={onClearFilters}
               onRetry={onRetry}
             />
           ) : (
@@ -189,8 +197,8 @@ export function MapSearch({
                   type="text"
                   role="searchbox"
                   inputMode="search"
-                  aria-label="Город, регион или группа"
-                  placeholder="Город, регион или группа"
+                  aria-label="Город, регион или исполнитель"
+                  placeholder="Город, регион, исполнитель"
                   autoComplete="off"
                   spellCheck={false}
                   value={query}

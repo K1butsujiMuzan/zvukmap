@@ -21,7 +21,7 @@ type Props = {
   size: MapSize
   view: ZoomTransform
   catalogCities: ReadonlyMap<string, CatalogCity>
-  hasGenreFilter: boolean
+  hasFilters: boolean
   selected?: MapPlace
   onSelect?: (place: MapPlace, bounds?: MapBounds) => void
 }
@@ -44,7 +44,7 @@ export function MapLayers({
   size,
   view,
   catalogCities,
-  hasGenreFilter,
+  hasFilters,
   selected,
   onSelect,
 }: Props) {
@@ -68,12 +68,12 @@ export function MapLayers({
   const visibleCities = citySource
     .flatMap((city) => {
       const count = catalogCities.get(city.place.id)?.count ?? 0
-      if (hasGenreFilter && count === 0) {
+      if (hasFilters && count === 0) {
         return []
       }
 
       if (
-        !hasGenreFilter &&
+        !hasFilters &&
         city.place.id !== selected?.id &&
         city.rank > cityRank &&
         !(count > 0 && zoomLevel >= 2.5)
@@ -90,7 +90,7 @@ export function MapLayers({
       (a, b) =>
         Number(b.place.id === selected?.id) -
           Number(a.place.id === selected?.id) ||
-        (hasGenreFilter
+        (hasFilters
           ? b.count - a.count
           : Number(b.count > 0) - Number(a.count > 0))
     )
@@ -243,7 +243,7 @@ export function MapLayers({
             <circle
               className={styles.markerDot}
               r={
-                hasGenreFilter
+                hasFilters
                   ? Math.min(9, 3.8 + Math.sqrt(count) * 1.4)
                   : count > 0
                     ? 3.8
