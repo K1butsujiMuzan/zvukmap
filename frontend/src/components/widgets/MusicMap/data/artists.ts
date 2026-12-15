@@ -1,6 +1,7 @@
 import type { MapPlace } from '@/shared/types/map-place'
 
-type Artist = {
+export type Artist = {
+  id: string
   name: string
   genre: string
   origin: {
@@ -13,8 +14,9 @@ type Artist = {
   profileUrl: string
 }
 
-const artists: readonly Artist[] = [
+export const artists: readonly Artist[] = [
   {
+    id: 'aria',
     name: 'Ария',
     genre: 'Хеви-метал',
     origin: {
@@ -27,6 +29,7 @@ const artists: readonly Artist[] = [
     profileUrl: 'https://aria.ru/',
   },
   {
+    id: 'daite-tank',
     name: 'Дайте танк (!)',
     genre: 'Гаражный рок',
     origin: {
@@ -39,6 +42,7 @@ const artists: readonly Artist[] = [
     profileUrl: 'https://i-m-i.ru/profiles/dayte-tank',
   },
   {
+    id: 'mumiy-troll',
     name: 'Мумий Тролль',
     genre: 'Рок',
     origin: {
@@ -51,6 +55,7 @@ const artists: readonly Artist[] = [
     profileUrl: 'https://mumiytroll.com/',
   },
   {
+    id: 'the-beatles',
     name: 'The Beatles',
     genre: 'Рок',
     origin: {

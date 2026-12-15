@@ -11,6 +11,7 @@ import type { MapBounds, MapPoint, MapSize } from './project-map'
 
 const WORLD_CENTER: MapPoint = [WORLD_WIDTH / 2, WORLD_HEIGHT / 2]
 const MAX_ZOOM = 72
+const CITY_ZOOM = 16
 
 function centeredView(
   point: MapPoint,
@@ -27,6 +28,7 @@ export function useMapNavigation(viewport: RefObject<SVGSVGElement | null>) {
   const navigation = useRef<ZoomBehavior<SVGSVGElement, unknown>>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [view, setView] = useState(zoomIdentity)
+  const base = fitWorld(size)
 
   useEffect(() => {
     const element = viewport.current
@@ -99,19 +101,26 @@ export function useMapNavigation(viewport: RefObject<SVGSVGElement | null>) {
     }
   }
 
-  function resetView() {
-    if (viewport.current && navigation.current && size.width) {
-      const transform = centeredView(WORLD_CENTER, size, fitWorld(size))
+  function centerOn(point: MapPoint, scale: number) {
+    if (viewport.current && navigation.current && base > 0) {
+      const transform = centeredView(point, size, scale)
       select(viewport.current).call(navigation.current.transform, transform)
     }
   }
 
+  function resetView() {
+    centerOn(WORLD_CENTER, base)
+  }
+
+  function focusPoint(point: MapPoint) {
+    centerOn(point, base * CITY_ZOOM)
+  }
+
   function focusBounds([[left, top], [right, bottom]]: MapBounds) {
-    if (!viewport.current || !navigation.current || !Number.isFinite(left)) {
+    if (!Number.isFinite(left)) {
       return
     }
 
-    const base = fitWorld(size)
     const scale = Math.min(
       base * MAX_ZOOM,
       Math.max(
@@ -123,13 +132,8 @@ export function useMapNavigation(viewport: RefObject<SVGSVGElement | null>) {
       )
     )
     const point: MapPoint = [(left + right) / 2, (top + bottom) / 2]
-    select(viewport.current).call(
-      navigation.current.transform,
-      centeredView(point, size, scale)
-    )
+    centerOn(point, scale)
   }
-
-  const base = fitWorld(size)
 
   return {
     size,
@@ -137,6 +141,7 @@ export function useMapNavigation(viewport: RefObject<SVGSVGElement | null>) {
     zoomBy,
     panBy,
     resetView,
+    focusPoint,
     focusBounds,
     canZoomIn: base > 0 && view.k < base * MAX_ZOOM,
     canZoomOut: base > 0 && view.k > base,
