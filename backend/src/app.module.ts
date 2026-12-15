@@ -11,6 +11,7 @@ import emailConfig from './common/config/email.config.js';
 import { AuthModule } from '@auth/auth.module.js';
 import { AuthModule as BetterAuthModule } from '@thallesp/nestjs-better-auth';
 import { AuthService } from '@auth/auth.service.js';
+import { MapModule } from './map/map.module.js';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -26,6 +27,7 @@ import { AuthService } from '@auth/auth.service.js';
       ],
     }),
     AuthModule,
+    MapModule,
 
     BetterAuthModule.forRootAsync({
       imports: [AuthModule],

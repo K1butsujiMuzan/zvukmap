@@ -4,7 +4,9 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { vi } from 'vitest';
+import { AnalyticsService } from '../src/analytics/analytics.module.js';
 import { configureHttp, httpOptions } from '../src/http.config.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
 import { deployTestMigrations, getTestDatabaseUrl } from './e2e-database.js';
 
 const frontendOrigin = 'http://127.0.0.1:3000';
@@ -47,6 +49,444 @@ describe('HTTP and authentication (e2e)', () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  describe('public map API', () => {
+    const sourceCode = `map-${randomUUID()}`;
+    const countryCode = `${sourceCode}-atlas`;
+    const regionId = `${sourceCode}-region`;
+    const cityId = `${sourceCode}-001`;
+    const directId = `${sourceCode}-002`;
+    const emptyId = `${sourceCode}-003`;
+    const rock = `${sourceCode}-rock`;
+    const jazz = `${sourceCode}-jazz`;
+    let prisma: PrismaService | undefined;
+    let group: number;
+    let emptyArtist: number;
+    let directArea: number;
+
+    beforeAll(async () => {
+      prisma = app?.get(PrismaService);
+      if (!prisma) throw new Error('Expected the app database');
+      const observedAt = new Date();
+      const base = { sourceCode, observedAt };
+      ({ group, emptyArtist, directArea } = await prisma.$transaction(
+        async (tx) => {
+          await tx.dataSource.create({
+            data: { code: sourceCode, name: 'Map API test fixtures' },
+          });
+          const country = await tx.geoArea.create({
+            data: {
+              ...base,
+              kind: 'COUNTRY',
+              mapId: countryCode,
+              name: 'Atlas country',
+            },
+          });
+          const region = await tx.geoArea.create({
+            data: {
+              ...base,
+              kind: 'REGION',
+              mapId: regionId,
+              name: 'Test region',
+              countryId: country.id,
+            },
+          });
+          const child = { ...base, kind: 'CITY', countryId: country.id };
+          const city = await tx.geoArea.create({
+            data: {
+              ...child,
+              mapId: cityId,
+              name: 'Test city',
+              regionId: region.id,
+              longitude: 37.62,
+              latitude: 55.75,
+            },
+          });
+          const direct = await tx.geoArea.create({
+            data: { ...child, mapId: directId, name: 'City without a region' },
+          });
+          const empty = await tx.geoArea.create({
+            data: { ...child, mapId: emptyId, name: 'Unmeasured city' },
+          });
+          const band = await tx.artist.create({
+            data: { ...base, name: 'Band', nameKey: 'band', kind: 'GROUP' },
+          });
+          const person = await tx.artist.create({
+            data: {
+              ...base,
+              name: 'Person',
+              nameKey: 'person',
+              kind: 'PERSON',
+            },
+          });
+          const unknown = await tx.artist.create({
+            data: { ...base, name: 'Unclassified', nameKey: 'unclassified' },
+          });
+          const unlinked = await tx.artist.create({
+            data: { ...base, name: 'Unlinked', nameKey: 'unlinked' },
+          });
+          await tx.artistGeo.createMany({
+            data: [
+              { artistId: band.id, areaId: city.id, kind: 'FORMATION' },
+              { artistId: band.id, areaId: city.id, kind: 'FORMATION' },
+              { artistId: band.id, areaId: region.id, kind: 'ASSOCIATED_AREA' },
+              { artistId: band.id, areaId: direct.id, kind: 'BASED_IN' },
+              { artistId: band.id, areaId: empty.id, kind: 'DISSOLUTION' },
+              { artistId: person.id, areaId: city.id, kind: 'BIRTH' },
+              {
+                artistId: unknown.id,
+                areaId: direct.id,
+                kind: 'ASSOCIATED_AREA',
+              },
+            ].map((link, index) => ({
+              ...base,
+              ...link,
+              evidenceRef: 'test',
+              evidenceKey: String(index),
+            })),
+          });
+          for (const { code, name, terms, artists } of [
+            {
+              code: rock,
+              name: 'Rock',
+              terms: ['rock', 'rock-alias'],
+              artists: [band.id, unknown.id],
+            },
+            {
+              code: jazz,
+              name: 'Jazz',
+              terms: ['jazz'],
+              artists: [band.id, person.id],
+            },
+          ]) {
+            const genre = await tx.genre.create({
+              data: { ...base, code, name },
+            });
+            await tx.genreTerm.createMany({
+              data: terms.map((termKey) => ({
+                ...base,
+                genreId: genre.id,
+                termKey,
+                label: termKey,
+              })),
+            });
+            await tx.artistGenre.createMany({
+              data: terms.flatMap((termKey) =>
+                artists.map((artistId) => ({ ...base, termKey, artistId })),
+              ),
+            });
+          }
+          return {
+            group: band.id,
+            emptyArtist: unlinked.id,
+            directArea: direct.id,
+          };
+        },
+      ));
+    });
+
+    afterAll(async () => {
+      await prisma?.$transaction(async (tx) => {
+        await tx.artistGenre.deleteMany({ where: { sourceCode } });
+        await tx.genreTerm.deleteMany({ where: { sourceCode } });
+        await tx.genre.deleteMany({ where: { sourceCode } });
+        await tx.artistGeo.deleteMany({ where: { sourceCode } });
+        await tx.artist.deleteMany({ where: { sourceCode } });
+        for (const kind of ['CITY', 'REGION', 'COUNTRY']) {
+          await tx.geoArea.deleteMany({ where: { sourceCode, kind } });
+        }
+        await tx.dataSource.deleteMany({ where: { code: sourceCode } });
+      });
+    });
+
+    it('serves the geographic hierarchy and canonical genres without a session', async () => {
+      const url = '/api/geography/areas';
+      const countries = await request(server)
+        .get(url)
+        .query({ kind: 'country', limit: 1000 })
+        .expect(200);
+      expect(countries.body.items).toContainEqual({
+        id: countryCode,
+        kind: 'country',
+        countryCode,
+        name: 'Atlas country',
+        parent: null,
+        coordinates: null,
+      });
+      const first = await request(server)
+        .get(`${url}/country/${countryCode}/children`)
+        .query({ limit: 1 })
+        .expect(200);
+      expect(first.body.items).toEqual([
+        expect.objectContaining({ id: regionId, kind: 'region' }),
+      ]);
+      const next = await request(server)
+        .get(`${url}/country/${countryCode}/children`)
+        .query({ cursor: first.body.nextCursor })
+        .expect(200);
+      expect(next.body).toEqual({
+        items: [
+          expect.objectContaining({
+            id: directId,
+            kind: 'city',
+            parent: { id: countryCode, kind: 'country' },
+          }),
+          expect.objectContaining({ id: emptyId, kind: 'city' }),
+        ],
+        nextCursor: null,
+      });
+      expect(next.body.items[0]).not.toHaveProperty('regionId');
+      const siblings = await request(server)
+        .get(`${url}/region/${regionId}/children`)
+        .expect(200);
+      expect(siblings.body.items).toEqual([
+        {
+          kind: 'city',
+          id: cityId,
+          name: 'Test city',
+          countryCode,
+          regionId,
+          parent: { id: regionId, kind: 'region' },
+          coordinates: [37.62, 55.75],
+        },
+      ]);
+      await request(server)
+        .get(`${url}/city/${cityId}/children`)
+        .expect(200, { items: [], nextCursor: null });
+      const genres = await request(server)
+        .get('/api/genres?limit=1000')
+        .expect(200);
+      expect(genres.body.items).toEqual(
+        expect.arrayContaining([
+          { id: rock, name: 'Rock' },
+          { id: jazz, name: 'Jazz' },
+        ]),
+      );
+    });
+
+    it('rolls up distinct artists and applies combined filters before counting', async () => {
+      const url = '/api/map/artist-counts';
+      const country = await request(server)
+        .get(url)
+        .query({ kind: 'country', limit: 1000 })
+        .expect(200);
+      expect(country.body.items).toContainEqual({
+        kind: 'country',
+        id: countryCode,
+        count: 3,
+      });
+      const scope = { parentKind: 'country', parentId: countryCode };
+      const regions = await request(server)
+        .get(url)
+        .query({ ...scope, kind: 'region' })
+        .expect(200);
+      expect(regions.body.items).toEqual([
+        { kind: 'region', id: regionId, count: 2 },
+      ]);
+      const cities = await request(server)
+        .get(url)
+        .query({ ...scope, kind: 'city' })
+        .expect(200);
+      expect(cities.body.items).toEqual([
+        { kind: 'city', id: cityId, count: 2 },
+        { kind: 'city', id: directId, count: 2 },
+        { kind: 'city', id: emptyId, count: null },
+      ]);
+      const filtered = await request(server)
+        .get(url)
+        .query({ ...scope, kind: 'city', limit: 1 })
+        .query(`genreIds=${rock}&genreIds=${jazz}&artistKinds=GROUP`)
+        .expect(200);
+      expect(filtered.body.items).toEqual([
+        { kind: 'city', id: cityId, count: 1 },
+      ]);
+      const filteredNext = await request(server)
+        .get(url)
+        .query({ ...scope, kind: 'city', cursor: filtered.body.nextCursor })
+        .query(`genreIds=${jazz}&genreIds=${rock}&artistKinds=GROUP`)
+        .expect(200);
+      expect(filteredNext.body).toEqual({
+        items: [
+          { kind: 'city', id: directId, count: 1 },
+          { kind: 'city', id: emptyId, count: null },
+        ],
+        nextCursor: null,
+      });
+      await request(server)
+        .get(url)
+        .query({ ...scope, kind: 'city', cursor: filtered.body.nextCursor })
+        .expect(400);
+      const anyKind = await request(server)
+        .get(url)
+        .query({ ...scope, kind: 'city' })
+        .query('artistKinds=PERSON&artistKinds=GROUP')
+        .expect(200);
+      expect(anyKind.body.items).toEqual([
+        { kind: 'city', id: cityId, count: 2 },
+        { kind: 'city', id: directId, count: 1 },
+        { kind: 'city', id: emptyId, count: null },
+      ]);
+      const personWithEitherGenre = await request(server)
+        .get(url)
+        .query({ parentKind: 'region', parentId: regionId, kind: 'city' })
+        .query(`genreIds=${rock}&genreIds=${jazz}&artistKinds=PERSON`)
+        .expect(200);
+      expect(personWithEitherGenre.body.items).toEqual([
+        { kind: 'city', id: cityId, count: 1 },
+      ]);
+    });
+
+    it('passes only returned territories to aggregation', async () => {
+      if (!app || !prisma) throw new Error('Expected the app database');
+      const { id } = await prisma.geoArea.findUniqueOrThrow({
+        where: { kind_mapId: { kind: 'CITY', mapId: cityId } },
+        select: { id: true },
+      });
+      const count = vi.spyOn(app.get(AnalyticsService), 'countArtists');
+      try {
+        await request(server)
+          .get('/api/map/artist-counts')
+          .query({
+            kind: 'city',
+            parentKind: 'country',
+            parentId: countryCode,
+            limit: 1,
+          })
+          .expect(200);
+        expect(count).toHaveBeenCalledExactlyOnceWith([id], {
+          genreIds: [],
+          artistKinds: [],
+        });
+      } finally {
+        count.mockRestore();
+      }
+    });
+
+    it('returns all distinct confirmed links, including biographical links', async () => {
+      const geo = await request(server)
+        .get(`/api/artists/${group}/geography`)
+        .expect(200);
+      expect(geo.body.artistId).toBe(String(group));
+      expect(geo.body.links).toHaveLength(4);
+      expect(geo.body.links).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'FORMATION',
+            area: expect.objectContaining({ id: cityId }),
+          }),
+          expect.objectContaining({
+            type: 'DISSOLUTION',
+            area: expect.objectContaining({ id: emptyId }),
+          }),
+          expect.objectContaining({
+            type: 'ASSOCIATED_AREA',
+            area: expect.objectContaining({ id: regionId }),
+          }),
+          expect.objectContaining({
+            type: 'BASED_IN',
+            area: expect.objectContaining({ id: directId }),
+          }),
+        ]),
+      );
+      await request(server)
+        .get(`/api/artists/${emptyArtist}/geography`)
+        .expect(200, { artistId: String(emptyArtist), links: [] });
+    });
+
+    it('reads committed import batches without blocking on an uncommitted write', async () => {
+      if (!prisma) throw new Error('Expected the app database');
+      const url = '/api/map/artist-counts';
+      const scope = {
+        parentKind: 'country',
+        parentId: countryCode,
+        kind: 'city',
+      };
+      await prisma.$transaction(async (tx) => {
+        await tx.artistGeo.create({
+          data: {
+            sourceCode,
+            artistId: emptyArtist,
+            areaId: directArea,
+            kind: 'BASED_IN',
+            observedAt: new Date(),
+            evidenceRef: 'test',
+            evidenceKey: 'live',
+          },
+        });
+        const during = await request(server)
+          .get(url)
+          .query(scope)
+          .timeout(3000)
+          .expect(200);
+        expect(during.body.items).toContainEqual({
+          id: directId,
+          kind: 'city',
+          count: 2,
+        });
+      });
+      try {
+        const after = await request(server).get(url).query(scope).expect(200);
+        expect(after.body.items).toContainEqual({
+          id: directId,
+          kind: 'city',
+          count: 3,
+        });
+      } finally {
+        await prisma.artistGeo.deleteMany({
+          where: { artistId: emptyArtist, sourceCode, evidenceKey: 'live' },
+        });
+      }
+    });
+
+    it('validates parameters and documents all routes', async () => {
+      const url = '/api/map/artist-counts';
+      await request(server).get(url).expect(400);
+      await request(server)
+        .get(url)
+        .query({ kind: 'city', parentId: countryCode })
+        .expect(400);
+      await request(server)
+        .get(url)
+        .query({ kind: 'city', parentKind: 'country' })
+        .expect(400);
+      await request(server)
+        .get(url)
+        .query({ kind: 'city', genreIds: 'missing' })
+        .expect(400);
+      await request(server)
+        .get(url)
+        .query({ kind: 'city', artistKinds: 'OTHER' })
+        .expect(400);
+      await request(server)
+        .get(url)
+        .query({ kind: 'city', parentKind: 'country', parentId: 'missing' })
+        .expect(404);
+      await request(server)
+        .get('/api/geography/areas/country/missing/children')
+        .expect(404);
+      await request(server)
+        .get('/api/artists/2147483647/geography')
+        .expect(404);
+      await request(server)
+        .get('/api/artists/2147483648/geography')
+        .expect(400);
+      await request(server).get('/api/genres?limit=1001').expect(400);
+      await request(server).get('/api/genres?unexpected=true').expect(400);
+      const docs = await request(server).get('/api/docs-json').expect(200);
+      for (const path of [
+        '/api/geography/areas',
+        '/api/geography/areas/{kind}/{id}/children',
+        url,
+        '/api/artists/{artistId}/geography',
+        '/api/genres',
+      ]) {
+        expect(
+          docs.body.paths[path].get.responses['200'].content,
+        ).toBeDefined();
+        expect(docs.body.paths[path].get.security).toBeUndefined();
+      }
+    });
   });
 
   it('serves health and Swagger under /api and protects the starter route', async () => {

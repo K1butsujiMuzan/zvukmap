@@ -1,0 +1,67 @@
+import { Controller, Get, Param, Query } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
+import {
+  AreaReference,
+  AreasQuery,
+  AreasResponse,
+  ArtistGeographyResponse,
+  ArtistReference,
+  CountsQuery,
+  CountsResponse,
+  GenresResponse,
+  PageQuery,
+} from './map.dto.js';
+import { MapService } from './map.service.js';
+
+@Controller()
+@ApiTags('Music Map')
+@AllowAnonymous()
+@ApiBadRequestResponse({ description: 'Invalid request' })
+export class MapController {
+  constructor(private readonly service: MapService) {}
+
+  @Get('geography/areas')
+  @ApiOperation({ summary: 'List territories at one map level' })
+  @ApiOkResponse({ type: AreasResponse })
+  areas(@Query() query: AreasQuery) {
+    return this.service.areas(query);
+  }
+
+  @Get('geography/areas/:kind/:id/children')
+  @ApiOperation({ summary: 'List immediate children of a territory' })
+  @ApiOkResponse({ type: AreasResponse })
+  @ApiNotFoundResponse({ description: 'Territory not found' })
+  children(@Param() area: AreaReference, @Query() query: PageQuery) {
+    return this.service.children(area, query);
+  }
+
+  @Get('map/artist-counts')
+  @ApiOperation({ summary: 'List unique known artist counts by territory' })
+  @ApiOkResponse({ type: CountsResponse })
+  @ApiNotFoundResponse({ description: 'Parent territory not found' })
+  counts(@Query() query: CountsQuery) {
+    return this.service.counts(query);
+  }
+
+  @Get('artists/:artistId/geography')
+  @ApiOperation({ summary: 'List confirmed geographic links of an artist' })
+  @ApiOkResponse({ type: ArtistGeographyResponse })
+  @ApiNotFoundResponse({ description: 'Artist not found' })
+  artistGeography(@Param() { artistId }: ArtistReference) {
+    return this.service.artistGeography(artistId);
+  }
+
+  @Get('genres')
+  @ApiOperation({ summary: 'List canonical genres for map filters' })
+  @ApiOkResponse({ type: GenresResponse })
+  genres(@Query() query: PageQuery) {
+    return this.service.genres(query);
+  }
+}
