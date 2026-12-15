@@ -10,6 +10,7 @@ import type {
 } from '@/shared/types/music-catalog'
 import { analyticsUrl } from '@/utils/analytics-url'
 import { artistCatalogUrl, artistProfileUrl } from '@/utils/artist-catalog-url'
+import { cityPassportUrl } from '@/utils/city-urls'
 import { hasArtistFilters } from '@/utils/filter-artists'
 
 import { getArtistsAtPlace } from './data/catalog-geography'
@@ -160,10 +161,24 @@ export function PlaceResults({
             </button>
             {artist.genres[0] && <p>{artist.genres[0].name}</p>}
             <ArtistLinks artist={artist} filters={filters} />
+            <Link
+              className={styles.catalogLink}
+              href={cityPassportUrl(artist.origin.cityId, filters.genreId)}
+            >
+              Музыкальный паспорт города →
+            </Link>
           </div>
         </>
       ) : (
         <>
+          {place.kind === 'city' && (
+            <Link
+              className={styles.passportLink}
+              href={cityPassportUrl(place.id, filters.genreId)}
+            >
+              Открыть музыкальный паспорт →
+            </Link>
+          )}
           {place.kind === 'region' &&
             regionActions &&
             !isCatalogLoading &&

@@ -1,19 +1,26 @@
 import Link from 'next/link'
 import { useState } from 'react'
 
+import {
+  CommunityChart,
+  CountBar,
+} from '@/components/ui/CatalogCharts/CatalogCharts'
 import type { Artist, ArtistFilters } from '@/shared/types/music-catalog'
 import { artistCatalogUrl } from '@/utils/artist-catalog-url'
-import { filterArtists } from '@/utils/filter-artists'
-
 import {
   formatCount,
   formatShare,
   summarizeArtists,
+} from '@/utils/catalog-metrics'
+import { cityPassportUrl } from '@/utils/city-urls'
+import { filterArtists } from '@/utils/filter-artists'
+
+import {
   territoryFilters,
   type Territory,
   type TerritoryLevel,
 } from './analytics-data'
-import { AnalyticsBar, AnalyticsPanel, CommunityChart } from './AnalyticsCharts'
+import { AnalyticsPanel } from './AnalyticsCharts'
 import { AnalyticsSelect, TerritoryToggle } from './AnalyticsControls'
 
 import styles from './Analytics.module.scss'
@@ -75,6 +82,14 @@ export function TerritoryComparison({
                 value={firstId}
                 onChange={(id) => id && setPair([id, secondId])}
               />
+              {level === 'city' && (
+                <Link
+                  className={`${styles.textLink} ${styles.passportLink}`}
+                  href={cityPassportUrl(first.id, genreId)}
+                >
+                  Музыкальный паспорт →
+                </Link>
+              )}
             </AnalyticsPanel>
             <button
               type="button"
@@ -98,6 +113,14 @@ export function TerritoryComparison({
                 value={secondId}
                 onChange={(id) => id && setPair([firstId, id])}
               />
+              {level === 'city' && (
+                <Link
+                  className={`${styles.textLink} ${styles.passportLink}`}
+                  href={cityPassportUrl(second.id, genreId)}
+                >
+                  Музыкальный паспорт →
+                </Link>
+              )}
             </AnalyticsPanel>
           </div>
           <ComparisonCharts
@@ -318,13 +341,13 @@ function ComparisonRow({
       <td>
         <div className={styles.tableMeasure}>
           <strong>{format(one)}</strong>
-          <AnalyticsBar value={one} max={max} />
+          <CountBar value={one} max={max} />
         </div>
       </td>
       <td>
         <div className={styles.tableMeasure} data-secondary>
           <strong>{format(two)}</strong>
-          <AnalyticsBar value={two} max={max} />
+          <CountBar value={two} max={max} />
         </div>
       </td>
     </tr>

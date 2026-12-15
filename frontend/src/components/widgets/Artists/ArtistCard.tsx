@@ -6,12 +6,22 @@ import type { Artist } from '@/shared/types/music-catalog'
 import { ArtistArtwork } from './ArtistArtwork'
 import styles from './Artists.module.scss'
 
-export function ArtistCard({ artist, href }: { artist: Artist; href: string }) {
+export function ArtistCard({
+  artist,
+  href,
+  compact = false,
+}: {
+  artist: Artist
+  href: string
+  compact?: boolean
+}) {
+  const Heading = compact ? 'h3' : 'h2'
+
   return (
-    <article className={styles.card}>
+    <article className={styles.card} data-compact={compact || undefined}>
       <ArtistArtwork imageUrl={artist.imageUrl} className={styles.cover} />
       <div className={styles.cardBody}>
-        <h2 className={styles.name}>{artist.name}</h2>
+        <Heading className={styles.name}>{artist.name}</Heading>
         <p className={styles.artistType}>{ARTIST_KIND_LABELS[artist.kind]}</p>
         <p className={styles.origin}>
           {artist.origin.cityName}

@@ -1,16 +1,14 @@
 import { useMemo } from 'react'
 
 import type { Artist, MusicGenre } from '@/shared/types/music-catalog'
+import { countArtistsByGenre } from '@/utils/catalog-metrics'
 
 import {
   CatalogCityRanking,
   CatalogCountList,
   CatalogTotals,
 } from '../CatalogSummary/CatalogSummary'
-import {
-  countArtistsByCity,
-  countArtistsByGenre,
-} from '../data/catalog-geography'
+import { countArtistsByCity } from '../data/catalog-geography'
 import type { CatalogCity } from '../data/catalog-geography'
 
 import mapStyles from '../MusicMap.module.scss'

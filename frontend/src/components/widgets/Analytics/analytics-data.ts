@@ -1,7 +1,5 @@
 import type { Artist } from '@/shared/types/music-catalog'
 
-import { countArtistsByGenre } from '../MusicMap/data/catalog-geography'
-
 export type TerritoryLevel = 'city' | 'region'
 
 export type Territory = {
@@ -12,26 +10,7 @@ export type Territory = {
   count: number
 }
 
-const countFormat = new Intl.NumberFormat('ru-RU')
-const shareFormat = new Intl.NumberFormat('ru-RU', {
-  style: 'percent',
-  maximumFractionDigits: 1,
-})
-
-export const formatCount = (value: number) => countFormat.format(value)
-export const formatShare = (value: number) => shareFormat.format(value)
-
 export const territoryLabels = { city: 'Города', region: 'Регионы' } as const
-
-export function summarizeArtists(artists: readonly Artist[]) {
-  const groups = artists.filter(({ kind }) => kind === 'group').length
-  return {
-    total: artists.length,
-    groups,
-    solo: artists.length - groups,
-    genres: countArtistsByGenre(artists),
-  }
-}
 
 export function rankTerritories(
   artists: readonly Artist[],

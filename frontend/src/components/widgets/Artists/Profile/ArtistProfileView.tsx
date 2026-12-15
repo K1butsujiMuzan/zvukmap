@@ -4,7 +4,6 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useRef, useState } from 'react'
 
-import { PAGES_CONFIG } from '@/shared/configs/pages.config'
 import { ARTIST_KIND_LABELS } from '@/shared/constants/artist-filters'
 import type { ArtistProfile, MusicTrack } from '@/shared/types/music-catalog'
 import {
@@ -12,6 +11,7 @@ import {
   artistProfileUrl,
   readArtistFilters,
 } from '@/utils/artist-catalog-url'
+import { cityMapUrl, cityPassportUrl } from '@/utils/city-urls'
 
 import { ArtistArtwork } from '../ArtistArtwork'
 import {
@@ -209,7 +209,13 @@ export function ArtistProfileView({ profile }: { profile: ArtistProfile }) {
             <div className={styles.geographyLinks}>
               <Link
                 className={styles.textLink}
-                href={`${PAGES_CONFIG.MAIN}?city=${encodeURIComponent(artist.origin.cityId)}`}
+                href={cityPassportUrl(artist.origin.cityId, filters.genreId)}
+              >
+                Музыкальный паспорт города →
+              </Link>
+              <Link
+                className={styles.textLink}
+                href={cityMapUrl(artist.origin.cityId)}
               >
                 Показать на карте →
               </Link>

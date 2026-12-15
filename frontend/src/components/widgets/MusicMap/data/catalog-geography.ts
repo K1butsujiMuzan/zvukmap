@@ -1,5 +1,5 @@
 import type { MapPlace } from '@/shared/types/map-place'
-import type { Artist, MusicGenre } from '@/shared/types/music-catalog'
+import type { Artist } from '@/shared/types/music-catalog'
 
 export type CatalogCity = {
   place: Extract<MapPlace, { kind: 'city' }>
@@ -47,26 +47,5 @@ export function rankCatalogCities(cities: ReadonlyMap<string, CatalogCity>) {
   return [...cities.values()].sort(
     (a, b) =>
       b.count - a.count || a.place.name.localeCompare(b.place.name, 'ru')
-  )
-}
-
-export function countArtistsByGenre(artists: readonly Artist[]) {
-  const counts = new Map<string, { genre: MusicGenre; count: number }>()
-
-  for (const artist of artists) {
-    const genres = new Map(artist.genres.map((genre) => [genre.id, genre]))
-    for (const genre of genres.values()) {
-      const current = counts.get(genre.id)
-      if (current) {
-        current.count += 1
-      } else {
-        counts.set(genre.id, { genre, count: 1 })
-      }
-    }
-  }
-
-  return [...counts.values()].sort(
-    (a, b) =>
-      b.count - a.count || a.genre.name.localeCompare(b.genre.name, 'ru')
   )
 }

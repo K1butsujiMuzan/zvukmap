@@ -1,0 +1,355 @@
+.page {
+  --chart-track: color-mix(
+    in srgb,
+    var(--color-border) 52%,
+    var(--color-surface-raised)
+  );
+  display: grid;
+  gap: 16px;
+  inline-size: 100%;
+  max-inline-size: 1800px;
+  margin-inline: auto;
+  padding-block-end: 22px;
+}
+
+.navigationLinks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 14px;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1fr);
+  gap: clamp(16px, 2.4vw, 36px);
+  align-items: center;
+}
+
+.cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-inline-size: 0;
+  min-block-size: clamp(184px, 19vw, 280px);
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 17px;
+  background: var(--color-map-water);
+
+  > svg {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  &[data-empty] > svg {
+    position: static;
+    inline-size: 52px;
+    block-size: 52px;
+    stroke: var(--color-accent);
+    stroke-width: 1.4px;
+  }
+}
+
+.coverLand {
+  fill: var(--color-map-land);
+  stroke: var(--color-map-boundary);
+  stroke-width: 0.8px;
+}
+
+.coverRegion {
+  fill: var(--color-map-region);
+  stroke: var(--color-map-boundary);
+  stroke-width: 1px;
+}
+
+.coverGrid {
+  fill: none;
+  stroke: var(--color-map-boundary);
+  stroke-opacity: 0.35;
+  stroke-width: 0.6px;
+}
+
+.coverRing {
+  fill: color-mix(in srgb, var(--color-accent) 15%, transparent);
+  stroke: var(--color-accent);
+  stroke-width: 1.6px;
+}
+
+.coverMarker {
+  fill: var(--color-accent);
+}
+
+.intro {
+  display: grid;
+  gap: 21px;
+  min-inline-size: 0;
+}
+
+.cityName {
+  margin: 4px 0 7px;
+  font-size: clamp(32px, 4.65vw, 64px);
+  line-height: 1.03;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.muted,
+.note {
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.location,
+.note {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+:is(.location, .note, .stats, .actions) svg {
+  flex: none;
+  align-self: center;
+  inline-size: 20px;
+  block-size: 20px;
+  stroke: currentcolor;
+  stroke-width: 1.65px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.location svg,
+.stats svg {
+  color: var(--color-accent);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.primary,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 41px;
+  padding: 6px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.primary {
+  border-color: var(--color-cyan);
+  color: var(--color-dark);
+  background: var(--color-cyan);
+
+  &:hover {
+    background: var(--color-light-cyan);
+  }
+}
+
+.secondary:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.textLink {
+  justify-self: start;
+  gap: 5px;
+  color: var(--color-accent);
+  font-size: 14px;
+  font-weight: 620;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+
+  div {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: 'icon value' 'icon label';
+    gap: 4px 13px;
+    min-inline-size: 0;
+    padding: 11px 15px;
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    background: var(--color-surface);
+  }
+
+  dt {
+    grid-area: label;
+    color: var(--color-text-muted);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  dd {
+    grid-area: value;
+    margin: 0;
+    font-size: clamp(24px, 3.2vw, 40px);
+    font-weight: 740;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  svg {
+    grid-area: icon;
+    inline-size: clamp(21px, 2.5vw, 32px);
+    block-size: clamp(21px, 2.5vw, 32px);
+  }
+}
+
+.insights {
+  display: grid;
+  grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.panel {
+  min-inline-size: 0;
+  padding: clamp(13px, 1.45vw, 23px);
+  border: 1px solid var(--color-border);
+  border-radius: 17px;
+  background: var(--color-surface);
+}
+
+.sectionHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px 14px;
+  margin-block-end: 12px;
+
+  h2 {
+    margin: 0;
+    font-size: clamp(20px, 2.2vw, 28px);
+    font-weight: 720;
+    line-height: 1.14;
+    letter-spacing: -0.025em;
+  }
+
+  p {
+    margin-block-start: 4px;
+  }
+}
+
+.genres {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+}
+
+.genre {
+  display: grid;
+  grid-template-columns: minmax(98px, 0.9fr) minmax(30px, 2fr) minmax(
+      24px,
+      auto
+    );
+  align-items: center;
+  gap: 8px;
+  min-block-size: 29px;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 14px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+
+  strong {
+    text-align: end;
+  }
+
+  &:hover,
+  &[aria-current='true'] {
+    color: var(--color-accent);
+    background: var(--color-surface-raised);
+  }
+
+  &[aria-current='true'] {
+    border-color: var(--color-accent);
+  }
+}
+
+.note {
+  margin-block-start: 11px;
+  font-size: 12px;
+
+  svg {
+    inline-size: 15px;
+    block-size: 15px;
+  }
+}
+
+.artists {
+  min-inline-size: 0;
+}
+
+.activeGenre {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+  margin-block-end: 10px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.artistList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(251px, 100%), 1fr));
+  gap: 10px;
+  padding: 0;
+}
+
+.empty {
+  padding: 15px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+}
+
+@media (width <= 850px) {
+  .insights {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width <= 720px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .intro {
+    grid-row: 1;
+    gap: 13px;
+  }
+
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+
+    div {
+      column-gap: 8px;
+      padding-inline: 9px;
+    }
+  }
+}
