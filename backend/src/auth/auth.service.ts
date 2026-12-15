@@ -60,12 +60,6 @@ export class AuthService {
         twoFactor({
           issuer: this.appSettings.name,
           allowPasswordless: false,
-
-          otpOptions: {
-            sendOTP: async ({ user, otp }) => {
-              console.log('Сделвть отправку писем');
-            },
-          },
         }),
       ],
     });
