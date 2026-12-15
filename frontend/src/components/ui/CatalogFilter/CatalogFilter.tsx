@@ -11,6 +11,8 @@ import type {
 } from '@/shared/types/music-catalog'
 import { filterArtists, hasArtistFilters } from '@/utils/filter-artists'
 
+import { Select } from '../Select/Select'
+
 import styles from './CatalogFilter.module.scss'
 
 export function CatalogFilter({
@@ -187,26 +189,20 @@ function FilterSelect<Id extends string>({
   value?: Id
   onChange: (value?: Id) => void
 }) {
+  const missingValue =
+    value !== undefined && !options.some(({ id }) => id === value)
+
   return (
-    <label className={styles.filterSelect}>
-      {label}
-      <select
-        value={value ?? ''}
-        onChange={(event) => {
-          const value = event.currentTarget.value
-          onChange(options.find(({ id }) => id === value)?.id)
-        }}
-      >
-        <option value="">{all}</option>
-        {value && !options.some(({ id }) => id === value) && (
-          <option value={value}>{value}</option>
-        )}
-        {options.map(({ id, name }) => (
-          <option value={id} key={id}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select
+      label={label}
+      showLabel
+      value={value}
+      options={[
+        { id: undefined, name: all },
+        ...(missingValue ? [{ id: value, name: value }] : []),
+        ...options,
+      ]}
+      onChange={onChange}
+    />
   )
 }

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 
+import { Select } from '@/components/ui/Select/Select'
 import type {
   ArtistProfile,
   MusicRelease,
@@ -137,33 +138,31 @@ export function ProfileTracks({
               setLimit(8)
             }}
           />
-          <select
-            aria-label="Релиз композиции"
+          <Select
+            label="Релиз композиции"
             value={releaseId}
-            onChange={(event) => {
-              setReleaseId(event.target.value)
+            options={[
+              { id: '', name: 'Все релизы' },
+              ...releases.map(({ id, title }) => ({ id, name: title })),
+            ]}
+            onChange={(nextRelease) => {
+              setReleaseId(nextRelease)
               setLimit(8)
             }}
-          >
-            <option value="">Все релизы</option>
-            {releases.map(({ id, title }) => (
-              <option key={id} value={id}>
-                {title}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Сортировка композиций"
+          />
+          <Select
+            label="Сортировка композиций"
             value={sort}
-            onChange={(event) => {
-              setSort(event.target.value)
+            options={[
+              { id: 'date', name: 'По дате выпуска' },
+              { id: 'title', name: 'По названию' },
+              { id: 'duration', name: 'По длительности' },
+            ]}
+            onChange={(nextSort) => {
+              setSort(nextSort)
               setLimit(8)
             }}
-          >
-            <option value="date">По дате выпуска</option>
-            <option value="title">По названию</option>
-            <option value="duration">По длительности</option>
-          </select>
+          />
         </div>
       )}
       <TrackTable
@@ -222,26 +221,27 @@ export function ProfileReleases({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <select
-            aria-label="Тип релиза"
+          <Select
+            label="Тип релиза"
             value={kind}
-            onChange={(event) => setKind(event.target.value)}
-          >
-            <option value="">Все релизы</option>
-            {Object.entries(releaseKinds).map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Сортировка релизов"
+            options={[
+              { id: '', name: 'Все релизы' },
+              ...Object.entries(releaseKinds).map(([id, name]) => ({
+                id,
+                name,
+              })),
+            ]}
+            onChange={setKind}
+          />
+          <Select
+            label="Сортировка релизов"
             value={sort}
-            onChange={(event) => setSort(event.target.value)}
-          >
-            <option value="new">Сначала новые</option>
-            <option value="old">Сначала старые</option>
-          </select>
+            options={[
+              { id: 'new', name: 'Сначала новые' },
+              { id: 'old', name: 'Сначала старые' },
+            ]}
+            onChange={setSort}
+          />
         </div>
       )}
       {matches.length ? (

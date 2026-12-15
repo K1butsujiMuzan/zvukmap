@@ -20,7 +20,7 @@
     list-style: none;
   }
 
-  svg:not(.geography) {
+  :where(svg:not(.geography)) {
     inline-size: 22px;
     block-size: 22px;
     stroke: currentcolor;
@@ -100,24 +100,6 @@
   grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
   align-items: end;
   gap: 10px;
-}
-
-.select {
-  display: grid;
-  gap: 5px;
-  min-inline-size: 0;
-  color: var(--color-text-muted);
-  font-size: 13px;
-
-  select {
-    inline-size: 100%;
-    min-block-size: 40px;
-    padding: 6px 11px;
-    border: 1px solid var(--color-border);
-    border-radius: 10px;
-    color: var(--color-text);
-    background: var(--color-surface);
-  }
 }
 
 .stats {

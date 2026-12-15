@@ -22,6 +22,7 @@
 }
 
 .toolbar {
+  --select-block-size: 42px;
   display: grid;
   grid-template-columns:
     minmax(175px, 1.55fr) repeat(3, minmax(100px, 0.72fr))
@@ -31,8 +32,6 @@
 }
 
 .toolbar input,
-.toolbar select,
-.sort select,
 .control {
   min-block-size: 42px;
   padding: 8px 13px;
@@ -43,9 +42,7 @@
   font-size: 14px;
 }
 
-.toolbar input,
-.toolbar select,
-.sort select {
+.toolbar input {
   inline-size: 100%;
   min-inline-size: 0;
   font-size: 16px;
@@ -166,11 +163,8 @@
 }
 
 .sort {
+  --select-block-size: 42px;
   margin-inline-start: auto;
-}
-
-.sort select {
-  font-size: 14px;
 }
 
 .count {

@@ -205,6 +205,7 @@
 }
 
 .mediaFilters {
+  --select-block-size: 38px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(115px, 0.55fr) minmax(
       115px,
@@ -212,7 +213,7 @@
     );
   gap: 8px;
 
-  :is(input, select) {
+  input {
     min-inline-size: 0;
     min-block-size: 38px;
     padding: 6px 9px;

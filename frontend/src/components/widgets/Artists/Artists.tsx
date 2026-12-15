@@ -4,6 +4,7 @@ import { useSearchParams } from 'next/navigation'
 import { Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 
 import { CatalogFilter } from '@/components/ui/CatalogFilter/CatalogFilter'
+import { Select } from '@/components/ui/Select/Select'
 import { getMusicCatalog } from '@/services/music-catalog/get-music-catalog'
 import { ARTIST_KIND_OPTIONS } from '@/shared/constants/artist-filters'
 import type {
@@ -263,19 +264,19 @@ function ArtistCatalog() {
                   Найдено исполнителей — {results.length}
                 </p>
                 <p className={styles.note}>Демонстрационные данные</p>
-                <label className={styles.sort}>
-                  <span className="visually-hidden">Сортировка</span>
-                  <select
-                    value={direction}
-                    onChange={(event) => {
-                      setDirection(Number(event.target.value))
-                      setVisibleCount(PAGE_SIZE)
-                    }}
-                  >
-                    <option value={1}>По названию А–Я</option>
-                    <option value={-1}>По названию Я–А</option>
-                  </select>
-                </label>
+                <Select
+                  label="Сортировка"
+                  className={styles.sort}
+                  value={direction}
+                  options={[
+                    { id: 1, name: 'По названию А–Я' },
+                    { id: -1, name: 'По названию Я–А' },
+                  ]}
+                  onChange={(nextDirection) => {
+                    setDirection(nextDirection)
+                    setVisibleCount(PAGE_SIZE)
+                  }}
+                />
               </div>
               {results.length > 0 ? (
                 <ul className={styles.grid}>
@@ -325,22 +326,20 @@ function QuickFilter({
   value?: string
   onChange: (value?: string) => void
 }) {
+  const missingValue =
+    value !== undefined && !options.some(({ id }) => id === value)
+
   return (
-    <select
-      aria-label={title}
-      value={value ?? ''}
+    <Select
+      label={title}
+      value={value}
       disabled={!options.length}
-      onChange={(event) => onChange(event.target.value || undefined)}
-    >
-      <option value="">{all}</option>
-      {value && !options.some(({ id }) => id === value) && (
-        <option value={value}>{value}</option>
-      )}
-      {options.map(({ id, name }) => (
-        <option key={id} value={id}>
-          {name}
-        </option>
-      ))}
-    </select>
+      options={[
+        { id: undefined, name: all },
+        ...(missingValue ? [{ id: value, name: value }] : []),
+        ...options,
+      ]}
+      onChange={onChange}
+    />
   )
 }

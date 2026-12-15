@@ -1,3 +1,5 @@
+import { Select } from '@/components/ui/Select/Select'
+
 import { territoryLabels, type TerritoryLevel } from './analytics-data'
 
 import styles from './Analytics.module.scss'
@@ -16,20 +18,13 @@ export function AnalyticsSelect({
   onChange: (value: string | undefined) => void
 }) {
   return (
-    <label className={styles.select}>
-      <span>{label}</span>
-      <select
-        value={value ?? ''}
-        onChange={(event) => onChange(event.target.value || undefined)}
-      >
-        {empty && <option value="">{empty}</option>}
-        {options.map(({ id, name }) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select
+      label={label}
+      showLabel
+      value={value}
+      options={empty ? [{ id: undefined, name: empty }, ...options] : options}
+      onChange={onChange}
+    />
   )
 }
 
