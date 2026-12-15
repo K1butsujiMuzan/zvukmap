@@ -5,6 +5,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { vi } from 'vitest';
 import { AnalyticsService } from '../src/analytics/analytics.module.js';
+import { nameKey } from '../src/common/name-key.js';
 import { configureHttp, httpOptions } from '../src/http.config.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { deployTestMigrations, getTestDatabaseUrl } from './e2e-database.js';
@@ -62,6 +63,8 @@ describe('HTTP and authentication (e2e)', () => {
     const jazz = `${sourceCode}-jazz`;
     let prisma: PrismaService | undefined;
     let group: number;
+    let solo: number;
+    let unclassified: number;
     let emptyArtist: number;
     let directArea: number;
 
@@ -70,8 +73,8 @@ describe('HTTP and authentication (e2e)', () => {
       if (!prisma) throw new Error('Expected the app database');
       const observedAt = new Date();
       const base = { sourceCode, observedAt };
-      ({ group, emptyArtist, directArea } = await prisma.$transaction(
-        async (tx) => {
+      ({ group, solo, unclassified, emptyArtist, directArea } =
+        await prisma.$transaction(async (tx) => {
           await tx.dataSource.create({
             data: { code: sourceCode, name: 'Map API test fixtures' },
           });
@@ -126,6 +129,57 @@ describe('HTTP and authentication (e2e)', () => {
           const unlinked = await tx.artist.create({
             data: { ...base, name: 'Unlinked', nameKey: 'unlinked' },
           });
+          const alias = `Café Ёлка %_!\\ ${sourceCode}`;
+          await tx.artistAlias.createMany({
+            data: (
+              [
+                [band.id, alias],
+                [person.id, alias],
+                [band.id, 'The Band'],
+              ] as const
+            ).map(([artistId, alias]) => ({
+              ...base,
+              artistId,
+              alias,
+              nameKey: nameKey(alias),
+            })),
+          });
+          await tx.artistResource.createMany({
+            data: [
+              'https://a@invalid.test/artist.jpg',
+              'https://example.test/artist.jpg',
+            ].map((uri) => ({
+              ...base,
+              artistId: band.id,
+              kind: 'IMAGE',
+              uri,
+              rightsRef: 'test',
+            })),
+          });
+          await tx.artistPopularity.createMany({
+            data: [
+              {
+                artistId: band.id,
+                value: '999999999999999999.000001',
+                platform: 'test',
+              },
+              {
+                artistId: person.id,
+                value: '999999999999999999.000001',
+                platform: 'test',
+              },
+              { artistId: unknown.id, value: '0', platform: 'test' },
+              {
+                artistId: unlinked.id,
+                value: '999999999999999999.999999',
+                platform: 'other',
+              },
+            ].map((metric) => ({
+              ...base,
+              metricCode: 'listeners',
+              ...metric,
+            })),
+          });
           await tx.artistGeo.createMany({
             data: [
               { artistId: band.id, areaId: city.id, kind: 'FORMATION' },
@@ -179,15 +233,19 @@ describe('HTTP and authentication (e2e)', () => {
           }
           return {
             group: band.id,
+            solo: person.id,
+            unclassified: unknown.id,
             emptyArtist: unlinked.id,
             directArea: direct.id,
           };
-        },
-      ));
+        }));
     });
 
     afterAll(async () => {
       await prisma?.$transaction(async (tx) => {
+        await tx.artistPopularity.deleteMany({ where: { sourceCode } });
+        await tx.artistResource.deleteMany({ where: { sourceCode } });
+        await tx.artistAlias.deleteMany({ where: { sourceCode } });
         await tx.artistGenre.deleteMany({ where: { sourceCode } });
         await tx.genreTerm.deleteMany({ where: { sourceCode } });
         await tx.genre.deleteMany({ where: { sourceCode } });
@@ -198,6 +256,165 @@ describe('HTTP and authentication (e2e)', () => {
         }
         await tx.dataSource.deleteMany({ where: { code: sourceCode } });
       });
+    });
+
+    it('serves literal case-insensitive search and combined catalog filters anonymously', async () => {
+      const url = '/api/artists';
+      for (const q of [
+        `CAFÉ ЁЛКА %_!\\ ${sourceCode}`,
+        `%_!\\ ${sourceCode}`,
+      ]) {
+        const page = await request(server)
+          .get(url)
+          .query({ q, countryCode })
+          .expect(200);
+        expect(page.body.items.map(({ id }: { id: string }) => id)).toEqual([
+          String(group),
+          String(solo),
+        ]);
+      }
+
+      const byNameAndAlias = await request(server)
+        .get(url)
+        .query({ q: 'bAnD' })
+        .expect(200);
+      expect(
+        byNameAndAlias.body.items.filter(
+          ({ id }: { id: string }) => id === String(group),
+        ),
+      ).toHaveLength(1);
+
+      const page = await request(server)
+        .get(url)
+        .query({
+          countryCode,
+          regionId,
+          cityId,
+          q: 'aN',
+          genreIds: [rock, jazz],
+          artistKinds: 'GROUP',
+        })
+        .expect(200);
+      expect(page.body.nextCursor).toBeNull();
+      expect(page.body.items).toHaveLength(1);
+      expect(page.body.items[0]).toMatchObject({
+        id: String(group),
+        name: 'Band',
+        kind: 'GROUP',
+        imageUrl: 'https://example.test/artist.jpg',
+        genres: [
+          { id: jazz, name: 'Jazz' },
+          { id: rock, name: 'Rock' },
+        ],
+        geography: expect.arrayContaining([
+          {
+            type: 'FORMATION',
+            area: {
+              kind: 'city',
+              id: cityId,
+              countryCode,
+              regionId,
+              name: 'Test city',
+            },
+          },
+          {
+            type: 'DISSOLUTION',
+            area: {
+              kind: 'city',
+              id: emptyId,
+              countryCode,
+              regionId: null,
+              name: 'Unmeasured city',
+            },
+          },
+        ]),
+      });
+      expect(page.body.items[0].geography).toHaveLength(4);
+      await request(server).get(url).query({ cityId: emptyId }).expect(200, {
+        items: [],
+        nextCursor: null,
+      });
+      const noRegion = await request(server)
+        .get(url)
+        .query({ countryCode, cityId: directId })
+        .expect(200);
+      expect(noRegion.body.items.map(({ id }: { id: string }) => id)).toEqual([
+        String(group),
+        String(unclassified),
+      ]);
+      await request(server)
+        .get(url)
+        .query({ cityId: directId, regionId })
+        .expect(400);
+    });
+
+    it('preserves numeric precision, ties, zeros and the unknown popularity segment', async () => {
+      const url = '/api/artists';
+      const q = sourceCode;
+      if (!prisma) throw new Error('Expected Prisma');
+      await prisma.artistAlias.createMany({
+        data: [unclassified, emptyArtist].map((artistId) => ({
+          artistId,
+          sourceCode,
+          alias: q,
+          nameKey: q,
+          observedAt: new Date(),
+        })),
+      });
+      const query = {
+        q,
+        sort: 'popularity',
+        sourceCode,
+        platform: 'test',
+        metricCode: 'listeners',
+        limit: 1,
+      };
+      let cursor: string | null = null;
+      for (const [id, value] of [
+        [group, '999999999999999999.000001'],
+        [solo, '999999999999999999.000001'],
+        [unclassified, '0.000000'],
+        [emptyArtist, undefined],
+      ] as const) {
+        const page = await request(server)
+          .get(url)
+          .query(cursor ? { ...query, cursor } : query)
+          .expect(200);
+        expect(page.body.items).toHaveLength(1);
+        expect(page.body.items[0].id).toBe(String(id));
+        expect(
+          page.body.items[0].popularity.find(
+            (item: { platform: string }) => item.platform === 'test',
+          )?.value,
+        ).toBe(value);
+        cursor = page.body.nextCursor as string | null;
+      }
+      expect(cursor).toBeNull();
+      const startingInKnown = await request(server)
+        .get(url)
+        .query({ ...query, limit: 3 })
+        .expect(200);
+      await request(server)
+        .get(url)
+        .query({
+          ...query,
+          cursor: startingInKnown.body.nextCursor,
+          q: 'different',
+        })
+        .expect(400);
+      const threshold = await request(server)
+        .get(url)
+        .query({
+          ...query,
+          sort: 'name',
+          limit: 50,
+          minPopularity: '999999999999999999.000001',
+        })
+        .expect(200);
+      expect(threshold.body.items.map(({ id }: { id: string }) => id)).toEqual([
+        String(group),
+        String(solo),
+      ]);
     });
 
     it('serves the geographic hierarchy and canonical genres without a session', async () => {
@@ -487,6 +704,159 @@ describe('HTTP and authentication (e2e)', () => {
         expect(docs.body.paths[path].get.security).toBeUndefined();
       }
     });
+  });
+
+  it('paginates equal Unicode names and keeps bare cards compact at limits 50 and 100', async () => {
+    if (!app) throw new Error('Expected the app database');
+    const prisma = app.get(PrismaService);
+    const sourceCode = `catalog-${randomUUID()}`;
+    const name = `Тихий Маяк ${sourceCode}`;
+    const url = '/api/artists';
+    const q = `ий МАЯК ${sourceCode}`;
+    await prisma.dataSource.create({
+      data: { code: sourceCode, name: 'Catalog size fixtures' },
+    });
+    try {
+      const artists = await prisma.artist.createManyAndReturn({
+        data: Array.from({ length: 105 }, () => ({
+          sourceCode,
+          observedAt: new Date(),
+          name,
+          nameKey: nameKey(name),
+        })),
+        select: { id: true },
+      });
+      const ids = artists
+        .map(({ id }) => id)
+        .sort((a, b) => a - b)
+        .map(String);
+      for (const limit of [50, 100]) {
+        const page = await request(server)
+          .get(url)
+          .query({ q, limit })
+          .expect(200);
+        expect(page.body.items.map(({ id }: { id: string }) => id)).toEqual(
+          ids.slice(0, limit),
+        );
+        expect(page.body.items[0]).toEqual({
+          id: ids[0],
+          name,
+          kind: null,
+          imageUrl: null,
+          genres: [],
+          geography: [],
+          popularity: [],
+        });
+        expect(Buffer.byteLength(page.text)).toBeLessThan(250 * limit);
+        const next = await request(server)
+          .get(url)
+          .query({
+            q: q.toLowerCase(),
+            limit: 100,
+            cursor: page.body.nextCursor,
+          })
+          .expect(200);
+        expect(next.body.items.map(({ id }: { id: string }) => id)).toEqual(
+          ids.slice(limit),
+        );
+        expect(next.body.nextCursor).toBeNull();
+      }
+
+      const artistId = Number(ids[0]);
+      await prisma.artistPopularity.create({
+        data: {
+          artistId,
+          sourceCode,
+          observedAt: new Date(),
+          platform: 'test',
+          metricCode: 'test',
+          value: '0',
+        },
+      });
+      const query = {
+        q,
+        sort: 'popularity',
+        sourceCode,
+        platform: 'test',
+        metricCode: 'test',
+      };
+      const first = await request(server).get(url).query(query).expect(200);
+      const second = await request(server)
+        .get(url)
+        .query({ ...query, cursor: first.body.nextCursor })
+        .expect(200);
+      const third = await request(server)
+        .get(url)
+        .query({ ...query, cursor: second.body.nextCursor })
+        .expect(200);
+      expect(
+        [...first.body.items, ...second.body.items, ...third.body.items].map(
+          ({ id }: { id: string }) => id,
+        ),
+      ).toEqual(ids);
+      expect(third.body.nextCursor).toBeNull();
+    } finally {
+      await prisma.$transaction([
+        prisma.artistPopularity.deleteMany({ where: { sourceCode } }),
+        prisma.artist.deleteMany({ where: { sourceCode } }),
+        prisma.dataSource.deleteMany({ where: { code: sourceCode } }),
+      ]);
+    }
+  });
+
+  it('validates the public catalog query and exposes its DTOs in Swagger', async () => {
+    const url = '/api/artists';
+    for (const query of [
+      { q: 'a'.repeat(129) },
+      { q: '   ' },
+      { limit: 101 },
+      { cursor: 'bad' },
+      { artistKinds: ['PERSON', 'GROUP', 'GROUP'] },
+      { genreIds: Array.from({ length: 21 }, (_, i) => String(i)) },
+      { genreIds: 'missing' },
+      { sort: 'popularity' },
+      { minPopularity: '0' },
+      {
+        sort: 'popularity',
+        sourceCode: 'missing',
+        platform: 'test',
+        metricCode: 'test',
+      },
+      {
+        minPopularity: '-1',
+        sourceCode: 'test',
+        platform: 'test',
+        metricCode: 'test',
+      },
+      { unexpected: 'true' },
+    ]) {
+      await request(server).get(url).query(query).expect(400);
+    }
+    await request(server).get(url).query({ cityId: 'missing' }).expect(404);
+    await request(server).get(url).expect(200);
+    const docs = await request(server).get('/api/docs-json').expect(200);
+    const operation = docs.body.paths[url].get;
+    expect(operation.security).toBeUndefined();
+    expect(
+      operation.responses['200'].content['application/json'].schema.$ref,
+    ).toBe('#/components/schemas/CatalogResponse');
+    expect(
+      operation.parameters.map(({ name }: { name: string }) => name).sort(),
+    ).toEqual([
+      'artistKinds',
+      'cityId',
+      'countryCode',
+      'cursor',
+      'genreIds',
+      'limit',
+      'metricCode',
+      'minPopularity',
+      'platform',
+      'q',
+      'regionId',
+      'sort',
+      'sourceCode',
+    ]);
   });
 
   it('serves health and Swagger under /api and protects the starter route', async () => {

@@ -12,6 +12,7 @@ import { AuthModule } from '@auth/auth.module.js';
 import { AuthModule as BetterAuthModule } from '@thallesp/nestjs-better-auth';
 import { AuthService } from '@auth/auth.service.js';
 import { MapModule } from './map/map.module.js';
+import { CatalogModule } from './catalog/catalog.module.js';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -28,6 +29,7 @@ import { MapModule } from './map/map.module.js';
     }),
     AuthModule,
     MapModule,
+    CatalogModule,
 
     BetterAuthModule.forRootAsync({
       imports: [AuthModule],

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { nameKey } from '../../common/name-key.js';
 import { artistSchema } from '../../integrations/musicbrainz/dto.js';
 import { normalizeArtist } from '../../integrations/musicbrainz/normalize.js';
 
@@ -150,6 +151,4 @@ export function parseArtist(line: string | null) {
     return 'INVALID_TEXT';
   return a;
 }
-export function nameKey(s: string) {
-  return s.normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase();
-}
+export { nameKey };
