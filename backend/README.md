@@ -241,3 +241,38 @@ docker compose exec -T postgres sh -c 'df -h "$PGDATA"; du -sh "$PGDATA"; du -sh
 ```
 
 Сверяйте тренд свободного места на томе PostgreSQL и на хосте, объём WAL, `MemAvailable`, активность swap и продвижение курсора. При устойчивом ухудшении остановите CLI штатным сигналом и проверьте причину перед возобновлением. Замеры и ориентиры ёмкости приведены в [отчёте TASK-010](docs/STATUS.md#task-010).
+
+## Потоковый импорт Release Group (TASK-017A)
+
+Выполнять из backend на Ubuntu с установленными зависимостями, bsdtar (libarchive-tools), настроенным DATABASE_URL и загруженными Artist. Архив по умолчанию — `data/musicbrainz/dumps/release-group.tar.xz`. Для другого пути передайте `--file /absolute/path/release-group.tar.xz`. До записи проверьте целевую БД, примените миграции и сверьте архив с SHA256SUMS выбранного снимка.
+
+```bash
+npm run db:generate
+npm run build
+npm run db:deploy
+bsdtar --version
+
+# Только анализ первых 100 строк
+node --env-file-if-exists=.env dist/importer/musicbrainz/main.js release-group-analyze --limit 100
+
+# Ограниченный импорт, глобальный или с отбором по странам
+node --env-file-if-exists=.env dist/importer/musicbrainz/main.js release-group --limit 100 --batch 50
+node --env-file-if-exists=.env dist/importer/musicbrainz/main.js release-group --countries RU,DE --limit 100 --batch 50
+```
+
+Полный проход запускается отдельно. Чтобы не зависеть от SSH, запустите в сохраняемой сессии терминала, например tmux. Для полного прохода по странам добавьте `--countries RU,DE`.
+
+```bash
+node --env-file-if-exists=.env dist/importer/musicbrainz/main.js release-group-all --batch 500
+```
+
+CLI печатает runId в stderr. Для остановки используйте Ctrl+C или SIGTERM. Подставьте фактический ID вместо 42.
+
+```bash
+node --env-file-if-exists=.env dist/importer/musicbrainz/main.js release-group-report 42
+node --env-file-if-exists=.env dist/importer/musicbrainz/main.js release-group-resume 42
+```
+
+Возобновляются PAUSED и прерванные RUNNING после освобождения блокировки. SHA-256 вычисляется по всему входу даже при ограничении. XZ читается заново до подтверждённой строки. Завершённый ограниченный запуск не продолжается как полный. Новый запуск безопасно повторяет обработанные группы по MBID.
+
+Порция 1–500 строк (по умолчанию 500), сброс также при достижении 8 МиБ, одна строка до 16 МиБ. Для обычного JSONL при записи укажите `--timestamp` в UTC ISO 8601 из снимка. При импорте limit ограничивает отобранные строки, включая повторы. При редких совпадениях возможен проход до конца файла. processed = selected + invalid + withoutLocalArtists + countryFiltered. selected = inserted + updated + repeated. Счётчики кредитов и годовых ошибок независимы от количества групп. issues показывает число записанных диагностик, точные количества пропусков находятся в counters. [Политика отбора](docs/DATA_SOURCES.md#release-group-task-017a).

@@ -46,7 +46,7 @@ export async function snapshot(file: string, signal: AbortSignal) {
 
 async function* bytes(
   file: string,
-  entity: 'artist' | 'area',
+  entity: 'artist' | 'area' | 'release-group',
   signal: AbortSignal,
 ) {
   if (!file.endsWith('.tar.xz')) {
@@ -81,7 +81,7 @@ const maxLine = 16 * 1024 * 1024;
 export async function* lines(
   file: string,
   signal: AbortSignal,
-  entity: 'artist' | 'area' = 'artist',
+  entity: 'artist' | 'area' | 'release-group' = 'artist',
 ) {
   let pieces: Buffer[] = [];
   let size = 0;

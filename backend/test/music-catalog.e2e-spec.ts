@@ -53,6 +53,25 @@ describe('Music catalog upgrade', () => {
  INSERT INTO release(id,title,group_id,source_code,observed_at) VALUES (1,'R',1,'s',now()),(2,'R',NULL,'s',now());
  INSERT INTO recording(id,title,source_code,observed_at) VALUES (1,'A','s',now()),(2,'A','s',now());
  `);
+    const catalogSnapshot = () =>
+      db.query(`
+      SELECT to_jsonb(a) - 'birth_year' - 'death_year' AS artist, to_jsonb(g) - 'first_release_year' AS album,
+        to_jsonb(e) AS edition, to_jsonb(r) AS recording
+      FROM artist a CROSS JOIN release_group g CROSS JOIN release e CROSS JOIN recording r
+      ORDER BY a.id, g.id, e.id, r.id
+    `);
+    const existing = (await catalogSnapshot()).rows;
+    await migrate('20261215200000_artist_details');
+    expect((await catalogSnapshot()).rows).toEqual(existing);
+    await migrate('20261215210000_release_group_year');
+    expect(
+      (await db.query('SELECT first_release_year FROM release_group')).rows,
+    ).toEqual([{ first_release_year: null }]);
+    expect((await catalogSnapshot()).rows).toEqual(existing);
+    expect(
+      (await db.query('SELECT birth_year, death_year FROM artist ORDER BY id'))
+        .rows,
+    ).toEqual(Array(2).fill({ birth_year: null, death_year: null }));
   });
   afterAll(async () => {
     try {
@@ -66,6 +85,46 @@ describe('Music catalog upgrade', () => {
   });
   afterEach(async () => {
     await db.query('ROLLBACK TO scenario');
+  });
+
+  it('checks release group years', async () => {
+    await rejectWrite('UPDATE release_group SET first_release_year=0');
+    await rejectWrite('UPDATE release_group SET first_release_year=10000');
+  });
+
+  it('stores life years independently and validates partial and reversed dates', async () => {
+    await rejectWrite('UPDATE artist SET birth_year=0 WHERE id=2');
+    await rejectWrite('UPDATE artist SET death_year=-1 WHERE id=2');
+    await rejectWrite(
+      'UPDATE artist SET birth_year=2000,death_year=1999 WHERE id=2',
+    );
+    await db.query('UPDATE artist SET death_year=2020 WHERE id=2');
+    await db.query('UPDATE artist SET birth_year=1980 WHERE id=2');
+    await db.query('UPDATE artist SET active_from_year=2000 WHERE id=2');
+    expect(
+      (
+        await db.query(
+          'SELECT birth_year,death_year,active_from_year FROM artist WHERE id=2',
+        )
+      ).rows,
+    ).toEqual([{ birth_year: 1980, death_year: 2020, active_from_year: 2000 }]);
+  });
+
+  it('validates independent group credits using three foreign keys and a composite key', async () => {
+    const insert =
+      'INSERT INTO release_group_artist(release_group_id,artist_id,source_code,observed_at) VALUES ';
+    await db.query(
+      "INSERT INTO release_group(id,title,source_code,observed_at) VALUES (2,'Unissued','s',now())",
+    );
+    await db.query(insert + "(2,1,'s',now())");
+    await rejectWrite(insert + "(2,1,'s',now())", '23505');
+    await rejectWrite(insert + "(99,1,'s',now())", '23503');
+    await rejectWrite(insert + "(2,99,'s',now())", '23503');
+    await rejectWrite(insert + "(2,1,'unknown',now())", '23503');
+    await db.query(
+      "INSERT INTO data_source(code,name) VALUES ('s2','Other source')",
+    );
+    await db.query(insert + "(2,1,'s2',now())");
   });
 
   it.each(['release_group', 'release', 'recording'])(

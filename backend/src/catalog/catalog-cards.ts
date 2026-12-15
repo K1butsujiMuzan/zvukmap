@@ -1,38 +1,32 @@
 import { Prisma } from '../generated/prisma/client.js';
 import type { CatalogArtist } from './catalog.dto.js';
 import type { ArtistRow } from './catalog-sql.js';
+import { isPublicHttps } from './public-resource.js';
 
 type ArtistFact<T> = T & { artistId: number };
 type Geography = CatalogArtist['geography'][number];
 type Metric = CatalogArtist['popularity'][number];
 
-export async function catalogCards(
+export async function catalogFacts(
   tx: Prisma.TransactionClient,
-  artists: readonly ArtistRow[],
-): Promise<CatalogArtist[]> {
+  artists: readonly Pick<ArtistRow, 'id' | 'name' | 'kind'>[],
+): Promise<Omit<CatalogArtist, 'imageUrl'>[]> {
   if (!artists.length) return [];
   const ids = artists.map(({ id }) => id);
-  const cards = new Map<number, CatalogArtist>(
+  const cards = new Map<number, Omit<CatalogArtist, 'imageUrl'>>(
     artists.map(({ id, name, kind }) => [
       id,
       {
         id: String(id),
         name,
         kind,
-        imageUrl: null,
         genres: [],
         geography: [],
         popularity: [],
       },
     ]),
   );
-  const [images, genres, geography, popularity] = await Promise.all([
-    tx.$queryRaw<ArtistFact<{ uri: string }>[]>(Prisma.sql`
-      SELECT artist_id AS "artistId", uri
-      FROM artist_resource
-      WHERE artist_id = ANY(${ids}::integer[]) AND kind = 'IMAGE'
-      ORDER BY artist_id, source_code, uri
-    `),
+  const [genres, geography, popularity] = await Promise.all([
     tx.$queryRaw<ArtistFact<CatalogArtist['genres'][number]>[]>(Prisma.sql`
       SELECT DISTINCT ag.artist_id AS "artistId", g.code AS id, g.name
       FROM artist_genre ag
@@ -71,14 +65,6 @@ export async function catalogCards(
       ORDER BY artist_id, source_code, platform, metric_code
     `),
   ]);
-  for (const { artistId, uri } of images) {
-    const card = cards.get(artistId);
-    if (!card || card.imageUrl !== null) continue;
-    const url = URL.parse(uri);
-    if (url?.protocol === 'https:' && !url.username && !url.password) {
-      card.imageUrl = uri;
-    }
-  }
   for (const { artistId, ...genre } of genres) {
     cards.get(artistId)?.genres.push(genre);
   }
@@ -93,4 +79,28 @@ export async function catalogCards(
     });
   }
   return [...cards.values()];
+}
+
+export async function catalogCards(
+  tx: Prisma.TransactionClient,
+  artists: readonly ArtistRow[],
+): Promise<CatalogArtist[]> {
+  if (!artists.length) return [];
+  const [cards, images] = await Promise.all([
+    catalogFacts(tx, artists),
+    tx.artistResource.findMany({
+      where: { artistId: { in: artists.map(({ id }) => id) }, kind: 'IMAGE' },
+      select: { artistId: true, uri: true },
+      orderBy: [{ artistId: 'asc' }, { sourceCode: 'asc' }, { uri: 'asc' }],
+    }),
+  ]);
+  const imageUrls = new Map<string, string>();
+  for (const { artistId, uri } of images) {
+    const id = String(artistId);
+    if (!imageUrls.has(id) && isPublicHttps(uri)) imageUrls.set(id, uri);
+  }
+  return cards.map((card) => ({
+    ...card,
+    imageUrl: imageUrls.get(card.id) ?? null,
+  }));
 }

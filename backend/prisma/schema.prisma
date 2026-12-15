@@ -108,6 +108,7 @@ model DataSource {
   recordings              Recording[]
   releaseTracks           ReleaseTrack[]
   releaseGroupExternalIds ReleaseGroupExternalId[]
+  releaseGroupArtists     ReleaseGroupArtist[]
   releaseArtists          ReleaseArtist[]
   releaseExternalIds      ReleaseExternalId[]
   recordingArtists        RecordingArtist[]
@@ -199,6 +200,8 @@ model Artist {
   disambiguation String?
   activeFromYear Int?               @map("active_from_year") @db.SmallInt
   activeToYear   Int?               @map("active_to_year") @db.SmallInt
+  birthYear      Int?               @map("birth_year") @db.SmallInt
+  deathYear      Int?               @map("death_year") @db.SmallInt
   sourceCode     String             @map("source_code")
   observedAt     DateTime           @map("observed_at") @db.Timestamptz(6)
   source         DataSource         @relation(fields: [sourceCode], references: [code], onDelete: Restrict, onUpdate: NoAction)
@@ -207,6 +210,7 @@ model Artist {
   geography      ArtistGeo[]
   externalIds    ArtistExternalId[]
 
+  releaseGroupArtists     ReleaseGroupArtist[]
   releaseArtists          ReleaseArtist[]
   recordingArtists        RecordingArtist[]
   members                 ArtistMember[]     @relation("groupMembership")
@@ -366,6 +370,7 @@ model ImportIssue {
 }
 
 model ReleaseGroup {
+  firstReleaseYear        Int?                     @map("first_release_year") @db.SmallInt
   id                      Int                      @id @default(autoincrement())
   title                   String
   kind                    String?
@@ -374,6 +379,7 @@ model ReleaseGroup {
   source                  DataSource               @relation(fields: [sourceCode], references: [code], onDelete: Restrict, onUpdate: NoAction)
   releases                Release[]
   releaseGroupExternalIds ReleaseGroupExternalId[]
+  releaseGroupArtists     ReleaseGroupArtist[]
 
   @@map("release_group")
 }
@@ -446,6 +452,20 @@ model ReleaseGroupExternalId {
   @@id([sourceCode, namespace, externalId])
   @@index([releaseGroupId])
   @@map("release_group_external_id")
+}
+
+model ReleaseGroupArtist {
+  releaseGroupId Int          @map("release_group_id")
+  artistId       Int          @map("artist_id")
+  sourceCode     String       @map("source_code")
+  observedAt     DateTime     @map("observed_at") @db.Timestamptz(6)
+  releaseGroup   ReleaseGroup @relation(fields: [releaseGroupId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  artist         Artist       @relation(fields: [artistId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  source         DataSource   @relation(fields: [sourceCode], references: [code], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([releaseGroupId, artistId, sourceCode])
+  @@index([artistId, releaseGroupId])
+  @@map("release_group_artist")
 }
 
 model ReleaseArtist {

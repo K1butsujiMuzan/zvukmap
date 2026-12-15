@@ -50,6 +50,8 @@ TASK-014 использует существующие ключи. Для MusicB
 
 MusicBrainz служит основой каталога. Теги типов Person и Group дают PERSON и GROUP при отсутствии явных признаков нерелевантности. Orchestra и Choir относятся к GROUP. Для Other и записей без типа требуется подтверждающее музыкальное отношение, а `kind` остаётся NULL. Character, служебные MBID и явно немузыкальные сущности исключаются. Неполные карточки допустимы. Для группы начало и конец существования могут использоваться для отображения её периода, с сохранением этой семантики. Даты рождения и смерти солиста не считаются началом и концом музыкальной деятельности. Для состава группы используется явная связь `member of band`, а не участие в одном релизе. [Типы артистов MusicBrainz](https://musicbrainz.org/doc/Style/Artist#Type) · [Member of band](https://musicbrainz.org/relationship/5be4c609-9afa-4ea0-910b-12ffb71e3821)
 
+С TASK-017 `artist.birth_year` и `artist.death_year` хранят независимые годы жизни. Каждое поле имеет тип `smallint`, допускает `NULL` и при наличии должно быть положительным. Если оба известны, рождение не позже смерти. Годы жизни хранятся отдельно от `active_from_year` и `active_to_year`.
+
 ### Географические связи исполнителя
 
 | Тип `artist_geo.kind` | Основание и включение в агрегаты P0 |
@@ -70,16 +72,21 @@ MusicBrainz служит основой каталога. Теги типов Pe
 
 | Таблица | Поля и связи | Ограничения и дополнительные индексы |
 | --- | --- | --- |
-| `release_group` | `id ID PK`, `title text`, `kind text?` (ALBUM, EP, SINGLE, OTHER), `P` | Объединение изданий по подтверждённому идентификатору. Дополнительных индексов нет. |
+| `release_group` | `id ID PK`, `title text`, `kind text?` (ALBUM, EP, SINGLE, OTHER), `first_release_year smallint?` (1–9999), `P` | Объединение изданий по подтверждённому идентификатору. Дополнительных индексов нет. |
 | `release` | `id ID PK`, `group_id ID? → release_group.id`, `title text`, `release_year smallint?`, `P` | Год положительный. Индекс `(group_id,release_year,id)`. Издание может быть известно до группы. |
 | `recording` | `id ID PK`, `title text`, `duration_ms integer?`, `P` | `duration_ms > 0` при наличии. Дополнительных индексов нет. |
 | `release_track` | `release_id ID → release.id`, `medium_position integer`, `track_position integer`, `recording_id ID → recording.id`, `mb_track_id uuid?`, `display_number text?`, `title text?`, `duration_ms integer?`, `P` | PK `(release_id,medium_position,track_position)`; UQ `(mb_track_id)` с несколькими `NULL`; индекс `(recording_id,release_id)`. `medium_position > 0`, `track_position >= 0` для нулевой позиции при наличии, длительность положительна. `display_number` сохраняет исходное обозначение, включая буквенные номера. |
 | `release_artist` | `release_id ID → release.id`, `artist_id ID → artist.id`, `P` | PK `(release_id,artist_id,source_code)`; индекс `(artist_id,release_id)`. Только подтверждённые кредиты. |
+| `release_group_artist` | `release_group_id ID → release_group.id`, `artist_id ID → artist.id`, `P` | PK `(release_group_id,artist_id,source_code)`. Индекс `(artist_id,release_group_id)`. Прямой подтверждённый кредит группы изданий. |
 | `recording_artist` | `recording_id ID → recording.id`, `artist_id ID → artist.id`, `P` | PK `(recording_id,artist_id,source_code)`; индекс `(artist_id,recording_id)`. Кредит записи берётся из источника, не наследуется от издания. |
 | `recording_isrc` | `recording_id ID → recording.id`, `isrc text`, `P` | PK `(recording_id,isrc,source_code)`; индекс `(isrc,recording_id)`. Проверяется нормализованная форма ISRC. Глобальной уникальности нет, совпадение служит признаком для проверки. |
 | `recording_playback` | `recording_id ID → recording.id`, `platform text`, `kind text` (EMBED, PREVIEW, EXTERNAL_LINK), `uri text`, `expires_at T?`, `rights_ref text?`, `P` | PK `(recording_id,platform,kind,uri,source_code)`. Разрешённый HTTPS URL, для EMBED/PREVIEW обязательно основание использования. Хранятся адреса и метаданные. Дополнительных индексов нет. |
 
 Запись `recording` представляет конкретную аудиоверсию. В нескольких изданиях она может занимать разные позиции и иметь разные подписи. Каталог может содержать самостоятельную запись раньше издания. Карточка исполнителя собирает альбомы и издания по кредитам и подтверждённым связям записей, удаляя повторы по локальным ID. Издание, связанное только через запись, не превращается в издание этого исполнителя по кредитам. Неизвестные позиции и конфликтующие номера остаются в отчёте до уточнения. Уточнение подтверждённой позиции при наличии MB track ID обрабатывается транзакционно. [Модель записей MusicBrainz](https://musicbrainz.org/doc/Recording) · [Издания MusicBrainz](https://musicbrainz.org/doc/Release)
+
+[Миграция TASK-017A](../prisma/migrations/20261215210000_release_group_year/migration.sql) оставляет год первого выпуска существующих групп неизвестным. Проверка диапазона допускает NULL. Отсутствие даты в новом снимке не стирает известный год.
+
+Прямой кредит группы изданий доступен до появления издания или записи. При чтении карточки связи объединяются по локальному ID с сохранением оснований `RELEASE_GROUP_CREDIT`, `RELEASE_CREDIT` и `RECORDING_CREDIT`. Прямой кредит группы изданий сам по себе не подтверждает кредит конкретного издания или записи.
 
 ### Внешние идентификаторы каталога
 
@@ -131,6 +138,8 @@ erDiagram
     GENRE_TERM ||--o{ ARTIST_GENRE : observed_term
     ARTIST ||--o{ ARTIST_GENRE : genres
     RELEASE_GROUP ||--o{ RELEASE_GROUP_EXTERNAL_ID : identifiers
+    RELEASE_GROUP ||--o{ RELEASE_GROUP_ARTIST : credits
+    ARTIST ||--o{ RELEASE_GROUP_ARTIST : credited
     RELEASE_GROUP |o--o{ RELEASE : editions
     RELEASE ||--o{ RELEASE_EXTERNAL_ID : identifiers
     RELEASE ||--o{ RELEASE_ARTIST : credits

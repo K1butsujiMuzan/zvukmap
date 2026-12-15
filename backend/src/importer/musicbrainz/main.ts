@@ -6,6 +6,8 @@ import { areaSchema } from '../../integrations/musicbrainz/dto.js';
 import { lines, snapshot } from './input.js';
 import { load, options, prepare, runImport } from './run.js';
 import { enrich, loadEnrichment } from './enrich.js';
+import { analyzeGroups } from './release-group.js';
+import { importGroups, loadGroups } from './release-group-run.js';
 
 const cancel = new AbortController();
 for (const event of ['SIGINT', 'SIGTERM'] as const)
@@ -24,10 +26,19 @@ async function main() {
   const [command, ...args] = process.argv.slice(2);
   const url = process.env.DATABASE_URL;
   if (
-    ['resume', 'report', 'enrich-resume', 'enrich-report'].includes(command)
+    [
+      'resume',
+      'report',
+      'enrich-resume',
+      'enrich-report',
+      'release-group-resume',
+      'release-group-report',
+    ].includes(command)
   ) {
     if (!url || args.length !== 1) throw new Error('INVALID_ARGUMENTS');
     const id = positive(args[0]);
+    if (command === 'release-group-resume')
+      return importGroups(url, id, cancel.signal, announce);
     if (command === 'enrich-resume')
       return enrich(url, id, cancel.signal, announce);
     if (command === 'resume')
@@ -37,9 +48,11 @@ async function main() {
     });
     try {
       const run =
-        command === 'enrich-report'
-          ? await loadEnrichment(db, id)
-          : await load(db, id);
+        command === 'release-group-report'
+          ? await loadGroups(db, id)
+          : command === 'enrich-report'
+            ? await loadEnrichment(db, id)
+            : await load(db, id);
       const issues = await db.importIssue.groupBy({
         by: ['code'],
         where: { runId: id },
@@ -64,6 +77,37 @@ async function main() {
       'area-file': { type: 'string' },
     },
   });
+  if (
+    ['release-group', 'release-group-all', 'release-group-analyze'].includes(
+      command,
+    )
+  ) {
+    if (v.area || v['area-file'] || v.all || v.genres)
+      throw new Error('INVALID_ARGUMENTS');
+    const file = resolve(
+      v.file ?? 'data/musicbrainz/dumps/release-group.tar.xz',
+    );
+    const limit = v.limit === undefined ? null : positive(v.limit);
+    if (command === 'release-group-analyze') {
+      if (v.timestamp || v.batch || v.countries)
+        throw new Error('INVALID_ARGUMENTS');
+      return analyzeGroups(file, limit ?? 100, cancel.signal);
+    }
+    if (!url || (command === 'release-group') !== !!limit)
+      throw new Error('INVALID_ARGUMENTS');
+    return importGroups(
+      url,
+      {
+        file,
+        countries: v.countries?.toUpperCase().split(',') ?? [],
+        batch: positive(v.batch ?? '500'),
+        limit,
+        timestamp: v.timestamp ?? null,
+      },
+      cancel.signal,
+      announce,
+    );
+  }
   const entity = v.area ? 'area' : 'artist';
   const file = resolve(
     v.file ?? 'data/musicbrainz/dumps/' + entity + '.tar.xz',

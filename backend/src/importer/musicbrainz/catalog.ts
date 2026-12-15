@@ -5,7 +5,7 @@ import { nameKey } from './input.js';
 export const sourceCode = 'musicbrainz';
 
 // https://musicbrainz.org/doc/Style/Unknown_and_untitled/Special_purpose_artist
-const specialPurposeMbids = new Set([
+export const specialPurposeMbids = new Set([
   'f731ccc4-e22a-43af-a747-64213329e088', // [anonymous]
   '33cf029c-63b0-41a0-9855-be2a3665fb3b', // [data]
   '314e1c25-dde7-4e4d-b2f4-0a7b9f7c56dc', // [dialogue]
