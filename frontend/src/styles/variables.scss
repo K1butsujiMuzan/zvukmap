@@ -11,4 +11,39 @@
   --color-light-gray: #A3A3A3;
   --color-light-red: #D64244;
   --main-transition-duration: 300ms;
+  --color-page-background: #08151c;
+  --color-text: var(--color-light);
+  --color-text-muted: color-mix(
+    in srgb,
+    var(--color-light-gray),
+    var(--color-light-cyan) 36%
+  );
+  --color-accent: var(--color-cyan);
+  --color-surface: #10191e;
+  --color-surface-raised: #18272f;
+  --color-border: #32505c;
+  --color-map-water: #0e202a;
+  --color-map-water-glow: #192f3b;
+  --color-map-land: #0c1920;
+  --color-map-region: #18303a;
+  --color-map-boundary: #3a6976;
+  --color-map-label: #9ebfca;
+  --color-map-marker: #c1d9e0;
+}
+
+:root[data-theme='light'] {
+  --color-page-background: #d7ecf2;
+  --color-text: var(--color-dark);
+  --color-text-muted: var(--color-gray);
+  --color-accent: var(--color-dark-cyan);
+  --color-surface: var(--color-white);
+  --color-surface-raised: #edf6f8;
+  --color-border: #8caeb9;
+  --color-map-water: #dceef3;
+  --color-map-water-glow: #eff8fa;
+  --color-map-land: #bacfd5;
+  --color-map-region: #c8dce1;
+  --color-map-boundary: #69858d;
+  --color-map-label: #284956;
+  --color-map-marker: #315a66;
 }

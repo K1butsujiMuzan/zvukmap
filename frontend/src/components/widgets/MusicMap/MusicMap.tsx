@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 
+import { ThemeSwitch } from '@/components/ui/ThemeSwitch/ThemeSwitch'
 import type { MapPlace } from '@/shared/types/map-place'
 
 import { loadDetails, loadMap } from './data/load-map'
@@ -122,6 +123,9 @@ export function MusicMap() {
   return (
     <main className={styles.map} data-show-results={Boolean(selected)}>
       <div className={styles.stage}>
+        <div className={styles.themeControl}>
+          <ThemeSwitch />
+        </div>
         <svg
           ref={viewport}
           className={styles.viewport}

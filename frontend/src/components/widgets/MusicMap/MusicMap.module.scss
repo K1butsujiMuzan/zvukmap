@@ -3,9 +3,6 @@ html:has(.map) {
 }
 
 .map {
-  --accent: #87e0d6;
-  --panel: #111b22;
-  --edge: #31424d;
   position: fixed;
   inset: 0;
   display: grid;
@@ -13,9 +10,7 @@ html:has(.map) {
   inline-size: 100dvw;
   block-size: 100dvh;
   overflow: hidden;
-  color: #ebf1f3;
-  color-scheme: dark;
-  background: #192833;
+  background: var(--color-page-background);
   font-family: 'Segoe UI', system-ui, sans-serif;
 
   &[data-show-results='true'] {
@@ -30,10 +25,17 @@ html:has(.map) {
   overflow: hidden;
   background: radial-gradient(
     ellipse at 53% 40%,
-    #273947,
-    #1d2c37 67%,
-    #172530
+    var(--color-map-water-glow),
+    var(--color-map-water) 67%,
+    var(--color-page-background)
   );
+}
+
+.themeControl {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: max(16px, env(safe-area-inset-top));
+  inset-inline-end: max(16px, env(safe-area-inset-right));
 }
 
 .viewport {
@@ -49,7 +51,7 @@ html:has(.map) {
   }
 
   &:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--color-accent);
     outline-offset: -3px;
   }
 }
@@ -65,7 +67,7 @@ html:has(.map) {
 
 .grid {
   fill: none;
-  stroke: #8caabd;
+  stroke: var(--color-map-label);
   stroke-opacity: 0.13;
   stroke-width: 0.65px;
   pointer-events: none;
@@ -81,35 +83,34 @@ html:has(.map) {
 
   &:hover,
   &:focus-visible {
-    fill: #35525f;
-    stroke: #a4c5ca;
+    fill: color-mix(in srgb, var(--color-map-region), var(--color-accent) 15%);
+    stroke: var(--color-accent);
   }
 
   &:focus-visible {
-    stroke: var(--accent);
     stroke-width: 1.5px;
   }
 
   &[aria-pressed='true'] {
-    fill: #30515b;
+    fill: color-mix(in srgb, var(--color-map-region), var(--color-accent) 23%);
   }
 }
 
 .country {
-  fill: #151f27;
-  stroke: #506471;
+  fill: var(--color-map-land);
+  stroke: var(--color-map-boundary);
   stroke-width: 0.82px;
 }
 
 .region {
-  fill: #253743;
-  stroke: #546b78;
+  fill: var(--color-map-region);
+  stroke: var(--color-map-boundary);
   stroke-width: 0.76px;
 }
 
 .lakes {
-  fill: #223541;
-  stroke: #607986;
+  fill: var(--color-map-water);
+  stroke: var(--color-map-boundary);
   stroke-opacity: 0.4;
   stroke-width: 0.6px;
   pointer-events: none;
@@ -117,7 +118,7 @@ html:has(.map) {
 
 .selectedOutline {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--color-accent);
   stroke-width: 1.45px;
   stroke-opacity: 0.9;
   pointer-events: none;
@@ -131,8 +132,8 @@ html:has(.map) {
 }
 
 .areaLabels {
-  fill: #8ba2b0;
-  stroke: #1b2833;
+  fill: var(--color-map-label);
+  stroke: var(--color-map-land);
   font-size: 10px;
   font-weight: 650;
   pointer-events: none;
@@ -143,14 +144,14 @@ html:has(.map) {
   }
 
   [data-kind='region'] {
-    fill: #aebfc7;
-    stroke: #263744;
+    fill: color-mix(in srgb, var(--color-map-label), var(--color-text) 25%);
+    stroke: var(--color-map-region);
     font-weight: 500;
   }
 }
 
 .marker {
-  color: #b7cbd4;
+  color: var(--color-map-marker);
   cursor: pointer;
   outline: none;
 
@@ -158,13 +159,13 @@ html:has(.map) {
   &[aria-pressed='true'],
   &:hover,
   &:focus-visible {
-    color: var(--accent);
+    color: var(--color-accent);
   }
 
   &[aria-pressed='true'] .markerDot,
   &:focus-visible .markerDot,
   &:hover .markerDot {
-    stroke: #f0fffc;
+    stroke: var(--color-text);
     stroke-width: 1.5px;
   }
 }
@@ -175,13 +176,13 @@ html:has(.map) {
 
 .markerDot {
   fill: currentcolor;
-  stroke: #14232b;
+  stroke: var(--color-map-land);
   stroke-width: 1.2px;
 }
 
 .cityLabel {
   fill: currentcolor;
-  stroke: #172730;
+  stroke: var(--color-map-land);
   font-size: 11px;
   font-weight: 600;
 }
@@ -191,8 +192,8 @@ html:has(.map) {
   min-block-size: 0;
   padding: 27px 24px;
   overflow: auto;
-  border-inline-start: 1px solid var(--edge);
-  background: var(--panel);
+  border-inline-start: 1px solid var(--color-border);
+  background: var(--color-surface);
 }
 
 .resultsHeader {
@@ -205,7 +206,7 @@ html:has(.map) {
 
 .placeKind {
   margin-block-end: 5px;
-  color: #a3b8c2;
+  color: var(--color-text-muted);
   font-size: 12px;
 }
 
@@ -224,13 +225,13 @@ html:has(.map) {
   inline-size: 40px;
   block-size: 40px;
   padding: 0;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--color-border);
   border-radius: 8px;
-  color: #c1d0d7;
-  background: #1b2932;
+  color: var(--color-text-muted);
+  background: var(--color-surface-raised);
 
   &:hover {
-    color: var(--accent);
+    color: var(--color-accent);
   }
 
   svg {
@@ -242,7 +243,6 @@ html:has(.map) {
 
 .resultsTitle {
   margin: 0 0 10px;
-  color: #dbe6ea;
   font-size: 15px;
   font-weight: 650;
 }
@@ -254,9 +254,9 @@ html:has(.map) {
 
 .artist {
   padding: 12px 14px;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--color-border);
   border-radius: 9px;
-  background: #16232c;
+  background: var(--color-surface-raised);
 
   h3 {
     margin: 0;
@@ -265,7 +265,7 @@ html:has(.map) {
 
   p {
     margin: 5px 0 10px;
-    color: #a4b9c3;
+    color: var(--color-text-muted);
     font-size: 13px;
   }
 }
@@ -277,7 +277,7 @@ html:has(.map) {
 
   a {
     padding-block: 4px;
-    color: var(--accent);
+    color: var(--color-accent);
     font-size: 13px;
     text-decoration: none;
 
@@ -289,19 +289,19 @@ html:has(.map) {
 
 .close:focus-visible,
 .artistLinks a:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
 .empty {
-  color: #a4b9c3;
+  color: var(--color-text-muted);
   font-size: 14px;
 }
 
 .status {
   position: absolute;
   inset: auto 16px 16px;
-  color: #c9d6dc;
+  color: var(--color-text-muted);
   text-align: center;
   pointer-events: none;
 }
@@ -321,7 +321,7 @@ html:has(.map) {
 
   .results {
     padding: 16px 18px max(16px, env(safe-area-inset-bottom));
-    border-block-start: 1px solid var(--edge);
+    border-block-start: 1px solid var(--color-border);
     border-inline-start: 0;
   }
 
