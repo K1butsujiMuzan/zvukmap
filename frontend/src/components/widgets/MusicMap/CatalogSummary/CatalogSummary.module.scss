@@ -32,7 +32,7 @@
   gap: 5px;
 }
 
-.city {
+.row {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(20px, 1fr) minmax(20px, auto);
   align-items: center;
@@ -50,6 +50,11 @@
 
   strong {
     text-align: end;
+  }
+
+  &[aria-pressed='true'] {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
   }
 }
 
@@ -78,7 +83,7 @@
   font-size: 13px;
 }
 
-.city,
+.row,
 .action {
   &:hover {
     border-color: var(--color-accent);

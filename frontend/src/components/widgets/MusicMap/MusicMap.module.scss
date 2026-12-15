@@ -38,52 +38,6 @@ html:has(.map) {
   inset-inline-end: max(16px, env(safe-area-inset-right));
 }
 
-.activeGenre {
-  position: absolute;
-  z-index: 1;
-  inset-block-end: max(16px, env(safe-area-inset-bottom));
-  inset-inline-start: max(16px, env(safe-area-inset-left));
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  max-inline-size: calc(100% - 80px);
-  min-block-size: 40px;
-  padding: 6px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 99px;
-  color: var(--color-accent);
-  background: var(--color-surface);
-  font-size: 13px;
-  font-weight: 600;
-
-  &:hover,
-  &[aria-pressed='true'] {
-    border-color: var(--color-accent);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
-
-  span {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  svg {
-    stroke: currentcolor;
-    stroke-width: 1.8px;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  @media (height <= 480px) {
-    max-inline-size: calc(100% - 232px);
-  }
-}
-
 .viewport {
   display: block;
   inline-size: 100%;
@@ -357,6 +311,11 @@ html:has(.map) {
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+}
+
+.backToRegion {
+  margin-block-end: 10px;
+  font-size: 13px;
 }
 
 .close:focus-visible,

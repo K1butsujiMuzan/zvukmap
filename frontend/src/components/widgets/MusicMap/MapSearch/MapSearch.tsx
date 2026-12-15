@@ -3,6 +3,9 @@ import type { KeyboardEvent } from 'react'
 
 import type { Artist, MusicGenre } from '@/shared/types/music-catalog'
 
+import { MapIcon } from '../MapIcon'
+import { MapSidebar } from '../MapSidebar/MapSidebar'
+import type { MapTool } from '../MapSidebar/MapSidebar'
 import type { World, WorldDetails } from '../project-map'
 import { GenreFilter } from './GenreFilter'
 import {
@@ -16,8 +19,6 @@ import type { MapSearchResult, SearchCategory } from './search-map'
 import styles from './MapSearch.module.scss'
 
 const PAGE_SIZE = 8
-
-export type MapTool = 'search' | 'filters'
 
 type Props = {
   world?: World
@@ -114,45 +115,16 @@ export function MapSearch({
 
   return (
     <div className={styles.search} onKeyDown={handleEscape}>
-      <div className={styles.tools}>
-        <button
-          ref={searchTrigger}
-          type="button"
-          className={styles.trigger}
-          aria-label="Поиск по карте"
-          aria-expanded={activeTool === 'search'}
-          aria-controls={activeTool === 'search' ? panelId : undefined}
-          title="Поиск по карте"
-          onClick={() =>
-            activeTool === 'search' ? closePanel() : onToolChange('search')
-          }
-        >
-          <SearchIcon />
-        </button>
-        <button
-          ref={filterTrigger}
-          type="button"
-          className={styles.trigger}
-          aria-label={
-            activeGenre
-              ? `Фильтры карты, выбран жанр «${activeGenre.name}»`
-              : 'Фильтры карты'
-          }
-          aria-expanded={activeTool === 'filters'}
-          aria-controls={activeTool === 'filters' ? panelId : undefined}
-          data-active-filter={hasGenreFilter}
-          title="Фильтры карты"
-          onClick={() =>
-            activeTool === 'filters' ? closePanel() : onToolChange('filters')
-          }
-        >
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M3 7h5m5 0h8M3 17h10m5 0h3" />
-            <circle cx="10.5" cy="7" r="2.5" />
-            <circle cx="15.5" cy="17" r="2.5" />
-          </svg>
-        </button>
-      </div>
+      <MapSidebar
+        activeTool={activeTool}
+        activeGenreName={activeGenre?.name}
+        panelId={panelId}
+        searchTrigger={searchTrigger}
+        filterTrigger={filterTrigger}
+        onToggleTool={(tool) =>
+          activeTool === tool ? closePanel() : onToolChange(tool)
+        }
+      />
 
       {activeTool && (
         <section
@@ -211,7 +183,7 @@ export function MapSearch({
           ) : (
             <>
               <div className={styles.field}>
-                <SearchIcon />
+                <MapIcon name="search" />
                 <input
                   ref={input}
                   type="text"
@@ -338,15 +310,6 @@ export function MapSearch({
         </section>
       )}
     </div>
-  )
-}
-
-function SearchIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="10.5" cy="10.5" r="6.5" />
-      <path d="m15.25 15.25 4.25 4.25" />
-    </svg>
   )
 }
 

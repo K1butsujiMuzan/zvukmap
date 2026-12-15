@@ -1,34 +1,65 @@
+import { useMemo } from 'react'
+
 import type { MapPlace } from '@/shared/types/map-place'
 import type { Artist, MusicGenre } from '@/shared/types/music-catalog'
 
 import { getArtistsAtPlace } from './data/catalog-geography'
+import type { CatalogCity } from './data/catalog-geography'
+import { RegionOverview } from './RegionOverview/RegionOverview'
 
 import styles from './MusicMap.module.scss'
 
-const placeKinds = { city: 'Город', region: 'Регион', country: 'Страна' }
+const placeKinds = {
+  city: 'Город',
+  region: 'Музыкальный обзор региона',
+  country: 'Страна',
+}
+
+type RegionActions = {
+  onSelectGenre: (genre: MusicGenre) => void
+  onClearGenre: () => void
+  onSelectCity: (city: CatalogCity) => void
+  onSelectArtist: (artist: Artist) => void
+}
 
 export function PlaceResults({
   place,
   artist,
   catalogArtists,
+  filteredArtists,
   activeGenre,
   isCatalogLoading,
   catalogError,
   onRetry,
   onShowPlace,
   onClose,
+  regionActions,
+  onBackToRegion,
 }: {
   place: MapPlace
   artist?: Artist
   catalogArtists: readonly Artist[]
+  filteredArtists: readonly Artist[]
   activeGenre?: MusicGenre
   isCatalogLoading: boolean
   catalogError: boolean
   onRetry: () => void
   onShowPlace: () => void
   onClose: () => void
+  regionActions?: RegionActions
+  onBackToRegion?: () => void
 }) {
-  const artists = artist ? [] : getArtistsAtPlace(catalogArtists, place)
+  const artists = useMemo(
+    () => (artist ? [] : getArtistsAtPlace(filteredArtists, place)),
+    [artist, filteredArtists, place]
+  )
+  const regionalArtists = useMemo(
+    () =>
+      !artist && place.kind === 'region' && activeGenre
+        ? getArtistsAtPlace(catalogArtists, place)
+        : artists,
+    [activeGenre, artist, artists, catalogArtists, place]
+  )
 
   return (
     <aside
@@ -63,28 +94,62 @@ export function PlaceResults({
       </header>
 
       {artist ? (
-        <div className={styles.artist}>
-          <button
-            type="button"
-            className={styles.artistOrigin}
-            onClick={onShowPlace}
-          >
-            {place.name}
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
+        <>
+          {onBackToRegion && (
+            <button
+              type="button"
+              className={`${styles.artistOrigin} ${styles.backToRegion}`}
+              onClick={onBackToRegion}
             >
-              <path d="M5 12h14m-6-6 6 6-6 6" />
-            </svg>
-          </button>
-          {artist.genres[0] && <p>{artist.genres[0].name}</p>}
-          <ArtistLinks artist={artist} />
-        </div>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path d="M19 12H5m6-6-6 6 6 6" />
+              </svg>
+              К обзору региона
+            </button>
+          )}
+          <div className={styles.artist}>
+            <button
+              type="button"
+              className={styles.artistOrigin}
+              onClick={onShowPlace}
+            >
+              {place.name}
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path d="M5 12h14m-6-6 6 6-6 6" />
+              </svg>
+            </button>
+            {artist.genres[0] && <p>{artist.genres[0].name}</p>}
+            <ArtistLinks artist={artist} />
+          </div>
+        </>
       ) : (
         <>
+          {place.kind === 'region' &&
+            regionActions &&
+            !isCatalogLoading &&
+            !catalogError && (
+              <RegionOverview
+                key={place.id}
+                regionalArtists={regionalArtists}
+                visibleArtists={artists}
+                activeGenre={activeGenre}
+                onSelectGenre={regionActions.onSelectGenre}
+                onClearGenre={regionActions.onClearGenre}
+                onSelectCity={regionActions.onSelectCity}
+              />
+            )}
           <h2 className={styles.resultsTitle}>
             {activeGenre ? `Группы · ${activeGenre.name}` : 'Группы'}
           </h2>
@@ -107,7 +172,19 @@ export function PlaceResults({
             <ul className={styles.artists}>
               {artists.map((entry) => (
                 <li className={styles.artist} key={entry.id}>
-                  <h3>{entry.name}</h3>
+                  <h3>
+                    {regionActions ? (
+                      <button
+                        type="button"
+                        className={styles.artistOrigin}
+                        onClick={() => regionActions.onSelectArtist(entry)}
+                      >
+                        {entry.name}
+                      </button>
+                    ) : (
+                      entry.name
+                    )}
+                  </h3>
                   <p>
                     {[
                       place.kind === 'city' ? undefined : entry.origin.cityName,

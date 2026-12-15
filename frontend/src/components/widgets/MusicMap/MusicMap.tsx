@@ -12,11 +12,12 @@ import { countArtistsByCity } from './data/catalog-geography'
 import type { CatalogCity } from './data/catalog-geography'
 import { loadDetails, loadMap } from './data/load-map'
 import { GenreResults } from './GenreResults/GenreResults'
+import { MapBottomPanels } from './MapBottomPanels/MapBottomPanels'
 import { MapControls } from './MapControls/MapControls'
 import { MapLayers } from './MapLayers'
 import { MapSearch } from './MapSearch/MapSearch'
-import type { MapTool } from './MapSearch/MapSearch'
 import type { MapSearchResult } from './MapSearch/search-map'
+import type { MapTool } from './MapSidebar/MapSidebar'
 import { PlaceResults } from './PlaceResults'
 import { fitWorld, projectDetails, projectWorld } from './project-map'
 import type { MapBounds, World, WorldDetails } from './project-map'
@@ -28,7 +29,8 @@ const ZOOM_STEP = 1.45
 const EMPTY_ARTISTS: readonly Artist[] = []
 
 type Selection =
-  { kind: 'place'; place: MapPlace; artist?: Artist } | { kind: 'genre' }
+  | { kind: 'place'; place: MapPlace; artist?: Artist; returnRegion?: MapPlace }
+  | { kind: 'genre' }
 
 export function MusicMap() {
   const [world, setWorld] = useState<World>()
@@ -51,6 +53,7 @@ export function MusicMap() {
     needsDetails || Boolean(activeGenre) || Boolean(activeTool && !isMapOnly)
   const visibleSelection =
     !isMapOnly && selected?.kind === 'place' ? selected : undefined
+  const backRegion = visibleSelection?.returnRegion
   const visibleGenre =
     !isMapOnly && selected?.kind === 'genre' ? activeGenre : undefined
   const catalogArtists = catalog?.artists ?? EMPTY_ARTISTS
@@ -188,14 +191,38 @@ export function MusicMap() {
     viewport.current?.focus()
   }
 
-  function selectRankedCity(city: CatalogCity) {
+  function selectCatalogCity(
+    city: CatalogCity,
+    artist?: Artist,
+    returnRegion?: MapPlace
+  ) {
     const projectedCity = (details?.cities ?? world?.cities)?.find(
       ({ place }) => place.id === city.place.id
     )
-    selectPlace(projectedCity?.place ?? city.place)
+    setSelected({
+      kind: 'place',
+      place: projectedCity?.place ?? city.place,
+      artist,
+      returnRegion,
+    })
     if (projectedCity) {
       navigation.focusPoint(projectedCity.position)
     }
+    viewport.current?.focus()
+  }
+
+  function openRegionalArtist(artist: Artist, region: MapPlace) {
+    const city = catalogCities.get(artist.origin.cityId)
+    if (city) {
+      selectCatalogCity(city, artist, region)
+    }
+  }
+
+  function returnToRegion(region: MapPlace) {
+    const projectedRegion = details?.regions.find(
+      ({ place }) => place.id === region.id
+    )
+    selectPlace(region, projectedRegion?.focusBounds)
     viewport.current?.focus()
   }
 
@@ -286,28 +313,17 @@ export function MusicMap() {
           onResetView={() => navigation.resetView()}
           onToggleMapOnly={() => setIsMapOnly((current) => !current)}
         />
-        {!isMapOnly && activeGenre && (
-          <button
-            type="button"
-            className={styles.activeGenre}
-            aria-label={`География жанра «${activeGenre.name}»`}
-            aria-pressed={Boolean(visibleGenre)}
-            onClick={() =>
-              setSelected(visibleGenre ? undefined : { kind: 'genre' })
-            }
-          >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path d="M3 12h3l3-7 4 14 3-7h5" />
-            </svg>
-            <span>{activeGenre.name}</span>
-          </button>
-        )}
+        <MapBottomPanels
+          isHidden={isMapOnly}
+          genreName={activeGenre?.name}
+          level={
+            visibleSelection?.place.kind === 'region' ? 'Регионы' : 'Города'
+          }
+          isGenreOverviewOpen={Boolean(visibleGenre)}
+          onToggleGenreOverview={() =>
+            setSelected(visibleGenre ? undefined : { kind: 'genre' })
+          }
+        />
         <svg
           ref={viewport}
           className={styles.viewport}
@@ -361,7 +377,7 @@ export function MusicMap() {
           genre={visibleGenre}
           artists={filteredArtists}
           cities={catalogCities}
-          onSelectCity={selectRankedCity}
+          onSelectCity={selectCatalogCity}
           onClear={() => {
             clearGenre()
             viewport.current?.focus()
@@ -373,7 +389,8 @@ export function MusicMap() {
         <PlaceResults
           place={visibleSelection.place}
           artist={visibleSelection.artist}
-          catalogArtists={filteredArtists}
+          catalogArtists={catalogArtists}
+          filteredArtists={filteredArtists}
           activeGenre={activeGenre}
           isCatalogLoading={!catalog}
           catalogError={catalogError}
@@ -383,6 +400,23 @@ export function MusicMap() {
             viewport.current?.focus()
           }}
           onClose={closeResults}
+          regionActions={
+            visibleSelection.place.kind === 'region'
+              ? {
+                  onSelectGenre: (genre) =>
+                    setGenreId((previous) =>
+                      previous === genre.id ? undefined : genre.id
+                    ),
+                  onClearGenre: clearGenre,
+                  onSelectCity: selectCatalogCity,
+                  onSelectArtist: (artist) =>
+                    openRegionalArtist(artist, visibleSelection.place),
+                }
+              : undefined
+          }
+          onBackToRegion={
+            backRegion ? () => returnToRegion(backRegion) : undefined
+          }
         />
       )}
       <span className={styles.announcement} aria-live="polite">
