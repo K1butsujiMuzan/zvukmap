@@ -1,29 +1,22 @@
 import { useState } from 'react'
 
+import {
+  ARTIST_AVAILABILITY_FILTERS,
+  ARTIST_KIND_OPTIONS,
+} from '@/shared/constants/artist-filters'
 import type {
+  Artist,
   ArtistFilters,
-  ArtistKind,
   MusicCatalog,
 } from '@/shared/types/music-catalog'
 import { filterArtists, hasArtistFilters } from '@/utils/filter-artists'
 
-import styles from './MapSearch.module.scss'
-
-const artistKinds: readonly { id: ArtistKind; name: string }[] = [
-  { id: 'group', name: 'Музыкальные группы' },
-  { id: 'solo', name: 'Сольные исполнители' },
-]
-
-const availabilityOptions = [
-  { key: 'hasCompositions', label: 'Есть композиции' },
-  { key: 'hasMusicLinks', label: 'Есть ссылки на музыкальные платформы' },
-  { key: 'hasSocialLinks', label: 'Есть социальные сети' },
-  { key: 'hasProfessionalContacts', label: 'Есть профессиональные контакты' },
-] as const
+import styles from './CatalogFilter.module.scss'
 
 export function CatalogFilter({
   catalog,
   filters,
+  searchMatches,
   hasError,
   onApply,
   onClear,
@@ -31,6 +24,7 @@ export function CatalogFilter({
 }: {
   catalog?: MusicCatalog
   filters: ArtistFilters
+  searchMatches?: readonly Artist[]
   hasError: boolean
   onApply: (filters: ArtistFilters) => void
   onClear: () => void
@@ -130,13 +124,13 @@ export function CatalogFilter({
         <FilterSelect
           label="Тип исполнителя"
           all="Все исполнители"
-          options={artistKinds}
+          options={ARTIST_KIND_OPTIONS}
           value={draft.kind}
           onChange={(value) => updateDraft('kind', value)}
         />
         <fieldset className={styles.filterFields}>
           <legend>Доступность информации</legend>
-          {availabilityOptions.map(({ key, label }) => (
+          {ARTIST_AVAILABILITY_FILTERS.map(({ key, label }) => (
             <label key={key} className={styles.filterOption}>
               <input
                 type="checkbox"
@@ -150,7 +144,8 @@ export function CatalogFilter({
       </div>
       <div className={styles.filterFooter}>
         <p className={styles.filterCount} role="status">
-          Исполнителей по этим условиям — {filterArtists(artists, draft).length}
+          Исполнителей по этим условиям —{' '}
+          {filterArtists(searchMatches ?? artists, draft).length}
         </p>
         <div className={styles.filterActions}>
           <button type="submit" className={styles.apply}>
@@ -203,6 +198,9 @@ function FilterSelect<Id extends string>({
         }}
       >
         <option value="">{all}</option>
+        {value && !options.some(({ id }) => id === value) && (
+          <option value={value}>{value}</option>
+        )}
         {options.map(({ id, name }) => (
           <option value={id} key={id}>
             {name}

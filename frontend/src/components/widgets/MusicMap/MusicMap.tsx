@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch/ThemeSwitch'
@@ -11,12 +11,14 @@ import type {
   ArtistFilters,
   MusicCatalog,
 } from '@/shared/types/music-catalog'
+import { artistCatalogUrl } from '@/utils/artist-catalog-url'
 import { filterArtists } from '@/utils/filter-artists'
 
 import { countArtistsByCity } from './data/catalog-geography'
 import type { CatalogCity } from './data/catalog-geography'
 import { loadDetails, loadMap } from './data/load-map'
 import { GenreResults } from './GenreResults/GenreResults'
+import { LinkedMapCity } from './LinkedMapCity'
 import { MapBottomPanels } from './MapBottomPanels/MapBottomPanels'
 import { MapControls } from './MapControls/MapControls'
 import { MapLayers } from './MapLayers'
@@ -40,6 +42,7 @@ type Selection =
 export function MusicMap() {
   const [world, setWorld] = useState<World>()
   const [details, setDetails] = useState<WorldDetails>()
+  const [linkedCity, setLinkedCity] = useState<string | null>(null)
   const [catalog, setCatalog] = useState<MusicCatalog>()
   const [filters, setFilters] = useState<ArtistFilters>({})
   const [selected, setSelected] = useState<Selection>()
@@ -59,7 +62,9 @@ export function MusicMap() {
     (genre) => genre.id === filters.genreId
   )
   const shouldLoadDetails =
-    needsDetails || hasFilters || Boolean(activeTool && !isMapOnly)
+    needsDetails ||
+    hasFilters ||
+    Boolean(linkedCity || (activeTool && !isMapOnly))
   const visibleSelection =
     !isMapOnly && selected?.kind === 'place' ? selected : undefined
   const backRegion = visibleSelection?.returnRegion
@@ -306,6 +311,17 @@ export function MusicMap() {
       data-show-results={Boolean(visibleSelection || visibleGenre)}
       onKeyDown={handleEscape}
     >
+      <Suspense fallback={null}>
+        <LinkedMapCity
+          details={details}
+          ready={Boolean(world && size.width && size.height)}
+          onRequest={setLinkedCity}
+          onSelect={({ place, position }) => {
+            selectPlace(place)
+            navigation.focusPoint(position)
+          }}
+        />
+      </Suspense>
       <div className={styles.stage} data-map-only={isMapOnly}>
         <MapSearch
           world={world}
@@ -387,7 +403,8 @@ export function MusicMap() {
             />
           )}
         </svg>
-        {(mapError || ((needsDetails || hasFilters) && detailError)) && (
+        {(mapError ||
+          ((needsDetails || hasFilters || linkedCity) && detailError)) && (
           <div className={styles.status} role="status">
             {mapError
               ? 'Не удалось загрузить карту.'
@@ -404,6 +421,7 @@ export function MusicMap() {
           genre={visibleGenre}
           artists={filteredArtists}
           cities={catalogCities}
+          catalogUrl={artistCatalogUrl(filters)}
           onSelectCity={selectCatalogCity}
           onClear={() => {
             clearGenre()
@@ -419,7 +437,7 @@ export function MusicMap() {
           artistsWithoutGenreFilter={artistsWithoutGenreFilter}
           filteredArtists={filteredArtists}
           activeGenre={activeGenre}
-          hasFilters={hasFilters}
+          filters={filters}
           isCatalogLoading={!catalog}
           catalogError={catalogError}
           onRetry={retryMapData}

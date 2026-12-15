@@ -1,3 +1,5 @@
+import Link from 'next/link'
+
 import type { Artist, MusicGenre } from '@/shared/types/music-catalog'
 
 import {
@@ -13,6 +15,7 @@ export function GenreResults({
   genre,
   artists,
   cities,
+  catalogUrl,
   onSelectCity,
   onClear,
   onClose,
@@ -20,6 +23,7 @@ export function GenreResults({
   genre: MusicGenre
   artists: readonly Artist[]
   cities: ReadonlyMap<string, CatalogCity>
+  catalogUrl: string
   onSelectCity: (city: CatalogCity) => void
   onClear: () => void
   onClose: () => void
@@ -51,7 +55,14 @@ export function GenreResults({
 
       <CatalogTotals artists={artists.length} cities={cities.size} />
 
-      <h2 className={mapStyles.resultsTitle}>Города по числу исполнителей</h2>
+      <div className={mapStyles.resultsSectionHeading}>
+        <h2 className={mapStyles.resultsTitle}>Города по числу исполнителей</h2>
+        {artists.length > 0 && (
+          <Link className={mapStyles.catalogLink} href={catalogUrl}>
+            Все в каталоге →
+          </Link>
+        )}
+      </div>
       {cities.size ? (
         <CatalogCityRanking cities={cities} onSelectCity={onSelectCity} />
       ) : (

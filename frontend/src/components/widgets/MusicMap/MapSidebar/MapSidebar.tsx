@@ -1,4 +1,7 @@
+import Link from 'next/link'
 import type { RefObject } from 'react'
+
+import { PAGES_CONFIG } from '@/shared/configs/pages.config'
 
 import { MapIcon } from '../MapIcon'
 
@@ -16,10 +19,57 @@ type Props = {
 }
 
 const mockSections = [
-  { icon: 'artists', name: 'Исполнители' },
   { icon: 'analytics', name: 'Аналитика' },
   { icon: 'tours', name: 'Гастроли' },
 ] as const
+
+export function SectionSidebar() {
+  return (
+    <aside
+      className={`${styles.sidebar} ${styles.sectionSidebar}`}
+      aria-label="Основная навигация"
+    >
+      <Sections current="artists" />
+    </aside>
+  )
+}
+
+function Sections({ current }: { current: 'map' | 'artists' }) {
+  return (
+    <nav className={styles.items} aria-label="Разделы">
+      <Link
+        href={PAGES_CONFIG.MAIN}
+        className={styles.item}
+        aria-current={current === 'map' ? 'page' : undefined}
+        aria-label="Карта"
+        title="Карта"
+      >
+        <MapIcon name="map" />
+      </Link>
+      <Link
+        href={PAGES_CONFIG.ARTISTS}
+        className={styles.item}
+        aria-current={current === 'artists' ? 'page' : undefined}
+        aria-label="Исполнители"
+        title="Исполнители"
+      >
+        <MapIcon name="artists" />
+      </Link>
+      {mockSections.map(({ icon, name }) => (
+        <button
+          key={icon}
+          type="button"
+          className={styles.item}
+          disabled
+          aria-label={name}
+          title={name}
+        >
+          <MapIcon name={icon} />
+        </button>
+      ))}
+    </nav>
+  )
+}
 
 export function MapSidebar({
   activeTool,
@@ -31,24 +81,7 @@ export function MapSidebar({
 }: Props) {
   return (
     <aside className={styles.sidebar} aria-label="Основная панель карты">
-      <nav className={styles.items} aria-label="Разделы">
-        <span className={styles.item} aria-current="page" title="Карта">
-          <MapIcon name="map" />
-          <span className="visually-hidden">Карта</span>
-        </span>
-        {mockSections.map(({ icon, name }) => (
-          <button
-            key={icon}
-            type="button"
-            className={styles.item}
-            disabled
-            aria-label={name}
-            title={name}
-          >
-            <MapIcon name={icon} />
-          </button>
-        ))}
-      </nav>
+      <Sections current="map" />
 
       <div
         className={`${styles.items} ${styles.tools}`}

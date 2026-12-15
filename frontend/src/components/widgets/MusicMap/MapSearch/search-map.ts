@@ -1,5 +1,6 @@
 import type { MapPlace } from '@/shared/types/map-place'
 import type { Artist } from '@/shared/types/music-catalog'
+import { normalizeSearch } from '@/utils/normalize-search'
 
 import type { MapBounds, MapPoint, World, WorldDetails } from '../project-map'
 
@@ -32,14 +33,6 @@ const groups = [
 ] as const
 
 export const categories = [{ kind: 'all', title: 'Все' }, ...groups] as const
-
-export function normalizeSearch(text: string) {
-  return text
-    .toLocaleLowerCase('ru')
-    .replaceAll('ё', 'е')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-}
 
 export function makeSearchIndex(
   world: World,

@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 
+import { CatalogFilter } from '@/components/ui/CatalogFilter/CatalogFilter'
 import type {
   Artist,
   ArtistFilters,
@@ -8,18 +9,13 @@ import type {
   MusicGenre,
 } from '@/shared/types/music-catalog'
 import { hasArtistFilters } from '@/utils/filter-artists'
+import { normalizeSearch } from '@/utils/normalize-search'
 
 import { MapIcon } from '../MapIcon'
 import { MapSidebar } from '../MapSidebar/MapSidebar'
 import type { MapTool } from '../MapSidebar/MapSidebar'
 import type { World, WorldDetails } from '../project-map'
-import { CatalogFilter } from './CatalogFilter'
-import {
-  categories,
-  makeSearchIndex,
-  normalizeSearch,
-  searchMap,
-} from './search-map'
+import { categories, makeSearchIndex, searchMap } from './search-map'
 import type { MapSearchResult, SearchCategory } from './search-map'
 
 import styles from './MapSearch.module.scss'

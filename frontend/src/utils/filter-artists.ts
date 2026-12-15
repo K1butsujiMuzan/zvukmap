@@ -21,7 +21,11 @@ export function filterArtists(
       (!filters.kind || artist.kind === filters.kind) &&
       (!filters.hasCompositions || artist.hasCompositions) &&
       (!filters.hasMusicLinks || artist.listenUrl) &&
-      (!filters.hasSocialLinks || artist.hasSocialLinks) &&
-      (!filters.hasProfessionalContacts || artist.hasProfessionalContacts)
+      (!filters.hasSocialLinks ||
+        artist.hasSocialLinks ||
+        artist.socialLinks?.length) &&
+      (!filters.hasProfessionalContacts ||
+        artist.hasProfessionalContacts ||
+        artist.professionalContacts?.length)
   )
 }

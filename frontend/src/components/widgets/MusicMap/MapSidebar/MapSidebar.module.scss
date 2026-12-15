@@ -28,6 +28,14 @@
   gap: 3px;
 }
 
+.sectionSidebar {
+  @media (width <= 680px) {
+    .items {
+      grid-auto-flow: column;
+    }
+  }
+}
+
 .tools {
   padding-block-start: 8px;
   border-block-start: 1px solid var(--color-border);
@@ -49,6 +57,7 @@
     background-color var(--main-transition-duration);
 
   &:hover:enabled,
+  &:any-link:hover,
   &[aria-current='page'],
   &[aria-expanded='true'] {
     color: var(--color-accent);

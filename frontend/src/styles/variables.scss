@@ -5,6 +5,7 @@
   --color-cyan: #00cfe7;
   --color-dark-cyan: #007987;
   --color-cyan-active: #008c9c;
+  --color-brand-mark: #bdd3f0;
   --color-light: #ececec;
   --color-dark: #171717;
   --color-gray: #505050;
@@ -32,6 +33,7 @@
 }
 
 :root[data-theme='light'] {
+  --color-brand-mark: #0e1b2d;
   --color-page-background: #d7ecf2;
   --color-text: var(--color-dark);
   --color-text-muted: var(--color-gray);

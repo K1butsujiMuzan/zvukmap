@@ -1,0 +1,41 @@
+.artwork {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-inline-size: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      ellipse at 60% 20%,
+      var(--color-map-water-glow),
+      transparent 80%
+    ),
+    var(--color-surface-raised);
+
+  img {
+    object-fit: cover;
+    object-position: center 38%;
+  }
+}
+
+.record {
+  inline-size: min(60%, 120px);
+  aspect-ratio: 1;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle,
+      var(--color-accent) 0 4%,
+      transparent 5% 16%,
+      var(--color-border) 17% 19%,
+      transparent 20%
+    ),
+    repeating-radial-gradient(
+      circle,
+      transparent 0 5px,
+      var(--color-border) 6px,
+      transparent 7px
+    );
+  opacity: 0.75;
+}

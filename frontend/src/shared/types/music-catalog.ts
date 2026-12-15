@@ -5,6 +5,11 @@ export type MusicGenre = {
 
 export type ArtistKind = 'group' | 'solo'
 
+export type ArtistLink = {
+  label: string
+  url: string
+}
+
 export type ArtistFilters = {
   genreId?: string
   regionId?: string
@@ -29,10 +34,42 @@ export type Artist = {
     countryCode: string
   }
   listenUrl?: string
+  listenLabel?: string
   profileUrl?: string
+  imageUrl?: string
+  socialLinks?: readonly ArtistLink[]
+  professionalContacts?: readonly ArtistLink[]
+  isDemo?: boolean
   hasCompositions?: boolean
   hasSocialLinks?: boolean
   hasProfessionalContacts?: boolean
+}
+
+export type MusicRelease = {
+  id: string
+  title: string
+  type: 'album' | 'single' | 'ep'
+  year: number
+  imageUrl?: string
+  listenUrl?: string
+  sourceUrl?: string
+}
+
+export type MusicTrack = {
+  id: string
+  title: string
+  durationSeconds: number
+  releaseId?: string
+  listenUrl?: string
+  previewUrl?: string
+}
+
+export type ArtistProfile = {
+  artist: Artist
+  foundedYear?: number
+  bio?: readonly string[]
+  releases: readonly MusicRelease[]
+  tracks: readonly MusicTrack[]
 }
 
 export type MusicCatalog = {

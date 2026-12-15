@@ -1,7 +1,15 @@
+import Link from 'next/link'
 import { useMemo } from 'react'
 
+import { ARTIST_KIND_LABELS } from '@/shared/constants/artist-filters'
 import type { MapPlace } from '@/shared/types/map-place'
-import type { Artist, MusicGenre } from '@/shared/types/music-catalog'
+import type {
+  Artist,
+  ArtistFilters,
+  MusicGenre,
+} from '@/shared/types/music-catalog'
+import { artistCatalogUrl, artistProfileUrl } from '@/utils/artist-catalog-url'
+import { hasArtistFilters } from '@/utils/filter-artists'
 
 import { getArtistsAtPlace } from './data/catalog-geography'
 import type { CatalogCity } from './data/catalog-geography'
@@ -28,7 +36,7 @@ export function PlaceResults({
   artistsWithoutGenreFilter,
   filteredArtists,
   activeGenre,
-  hasFilters,
+  filters,
   isCatalogLoading,
   catalogError,
   onRetry,
@@ -42,7 +50,7 @@ export function PlaceResults({
   artistsWithoutGenreFilter: readonly Artist[]
   filteredArtists: readonly Artist[]
   activeGenre?: MusicGenre
-  hasFilters: boolean
+  filters: ArtistFilters
   isCatalogLoading: boolean
   catalogError: boolean
   onRetry: () => void
@@ -62,6 +70,12 @@ export function PlaceResults({
         : artists,
     [activeGenre, artist, artists, artistsWithoutGenreFilter, place]
   )
+  const catalogUrl =
+    place.kind === 'city'
+      ? artistCatalogUrl({ ...filters, cityId: place.id })
+      : place.kind === 'region'
+        ? artistCatalogUrl({ ...filters, regionId: place.id })
+        : undefined
 
   return (
     <aside
@@ -73,7 +87,7 @@ export function PlaceResults({
       <header className={styles.resultsHeader}>
         <div>
           <p className={styles.placeKind}>
-            {artist ? artistKinds[artist.kind] : placeKinds[place.kind]}
+            {artist ? ARTIST_KIND_LABELS[artist.kind] : placeKinds[place.kind]}
           </p>
           <h1 className={styles.placeName}>{artist?.name ?? place.name}</h1>
         </div>
@@ -135,7 +149,7 @@ export function PlaceResults({
               </svg>
             </button>
             {artist.genres[0] && <p>{artist.genres[0].name}</p>}
-            <ArtistLinks artist={artist} />
+            <ArtistLinks artist={artist} filters={filters} />
           </div>
         </>
       ) : (
@@ -154,9 +168,18 @@ export function PlaceResults({
                 onSelectCity={regionActions.onSelectCity}
               />
             )}
-          <h2 className={styles.resultsTitle}>
-            {activeGenre ? `Исполнители · ${activeGenre.name}` : 'Исполнители'}
-          </h2>
+          <div className={styles.resultsSectionHeading}>
+            <h2 className={styles.resultsTitle}>
+              {activeGenre
+                ? `Исполнители · ${activeGenre.name}`
+                : 'Исполнители'}
+            </h2>
+            {catalogUrl && artists.length > 0 && (
+              <Link className={styles.catalogLink} href={catalogUrl}>
+                Все в каталоге →
+              </Link>
+            )}
+          </div>
           {catalogError ? (
             <div className={styles.empty} role="status">
               <p>Не удалось загрузить каталог.</p>
@@ -192,19 +215,19 @@ export function PlaceResults({
                   <p>
                     {[
                       place.kind === 'city' ? undefined : entry.origin.cityName,
-                      artistKinds[entry.kind],
+                      ARTIST_KIND_LABELS[entry.kind],
                       entry.genres[0]?.name,
                     ]
                       .filter(Boolean)
                       .join(' · ')}
                   </p>
-                  <ArtistLinks artist={entry} />
+                  <ArtistLinks artist={entry} filters={filters} />
                 </li>
               ))}
             </ul>
           ) : (
             <p className={styles.empty}>
-              {hasFilters
+              {hasArtistFilters(filters)
                 ? 'Для этого места нет исполнителей по выбранным фильтрам.'
                 : 'Для этого места пока нет исполнителей.'}
             </p>
@@ -215,16 +238,13 @@ export function PlaceResults({
   )
 }
 
-const artistKinds = {
-  group: 'Музыкальная группа',
-  solo: 'Сольный исполнитель',
-}
-
-function ArtistLinks({ artist }: { artist: Artist }) {
-  if (!artist.listenUrl && !artist.profileUrl) {
-    return null
-  }
-
+function ArtistLinks({
+  artist,
+  filters,
+}: {
+  artist: Artist
+  filters: ArtistFilters
+}) {
   return (
     <div className={styles.artistLinks}>
       {artist.listenUrl && (
@@ -232,11 +252,7 @@ function ArtistLinks({ artist }: { artist: Artist }) {
           Слушать
         </a>
       )}
-      {artist.profileUrl && (
-        <a href={artist.profileUrl} target="_blank" rel="noreferrer">
-          {artist.kind === 'group' ? 'О группе' : 'Профиль'}
-        </a>
-      )}
+      <Link href={artistProfileUrl(artist.id, filters)}>Открыть профиль</Link>
     </div>
   )
 }
