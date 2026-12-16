@@ -1,10 +1,13 @@
 import { Prisma } from '../generated/prisma/client.js';
+import type { AreaKind } from '../map/map.dto.js';
 import type { PassportGenre } from '../map/passport.dto.js';
 import { comparisonGenreLimit, overviewGenreLimit } from './analytics.dto.js';
 import {
+  artistMatchesGenres,
   artistPairsFromTargets,
   mapLinkKinds,
   territoryArtistPairs,
+  territoryMembersFromTargets,
 } from './territory-artists.js';
 import type { TerritoryArtistFilters } from './territory-artists.js';
 
@@ -20,12 +23,21 @@ interface ArtistCounts {
   unknownCount: bigint | null;
 }
 
+interface OverviewGenreRow {
+  id: string;
+  name: string;
+  artistCount: number;
+  cityCount?: number;
+  regionCount?: number;
+}
+
 export interface OverviewRow extends ArtistCounts, GenreCounts {
+  areaFound?: boolean;
   withGeography: bigint;
   countries: bigint;
   regions: bigint;
   cities: bigint;
-  genres: PassportGenre[];
+  genres: OverviewGenreRow[];
 }
 
 export interface RankingRow extends GenreCounts {
@@ -62,42 +74,137 @@ const orderedGenreLinks = Prisma.sql`(
 
 const genreJson = Prisma.sql`jsonb_build_object('id', code, 'name', name, 'artistCount', artist_count)`;
 
-export function overviewStats(): Prisma.Sql {
+interface OverviewOptions {
+  area?: { kind: AreaKind; mapId: string };
+  filters?: TerritoryArtistFilters;
+  summaryGenreIds?: readonly string[];
+  includeGenreGeography?: boolean;
+}
+
+function overviewSelection({
+  area,
+  filters = {},
+}: OverviewOptions): Prisma.Sql {
+  if (area) {
+    const targets = Prisma.sql`SELECT id, kind FROM overview_targets`;
+    return Prisma.sql`
+      overview_targets AS MATERIALIZED (
+        SELECT id, kind FROM geo_area WHERE kind = ${area.kind.toUpperCase()} AND map_id = ${area.mapId}
+      ),
+      scope_members AS (${territoryMembersFromTargets(targets)}),
+      selected_artists AS MATERIALIZED (
+        SELECT a.id, a.kind
+        FROM (${artistPairsFromTargets(targets, filters)}) pairs
+        JOIN artist a ON a.id = pairs.artist_id
+      ),`;
+  }
+  const { artistKinds, genreIds } = filters;
   return Prisma.sql`
-    WITH artist_stats AS (SELECT ${artistCounts} FROM artist a),
+    selected_artists AS MATERIALIZED (
+      SELECT a.id, a.kind FROM artist a
+      WHERE ${artistKinds?.length ? Prisma.sql`a.kind = ANY(${artistKinds}::text[])` : Prisma.sql`TRUE`}
+        ${genreIds?.length ? Prisma.sql`AND ${artistMatchesGenres(Prisma.sql`a.id`, genreIds)}` : Prisma.empty}
+    ),`;
+}
+
+export function overviewStats(options: OverviewOptions = {}): Prisma.Sql {
+  const { area, filters, summaryGenreIds, includeGenreGeography } = options;
+  const scoped = Boolean(
+    area || filters?.genreIds?.length || filters?.artistKinds?.length,
+  );
+  const artists = scoped
+    ? Prisma.sql`selected_artists a`
+    : Prisma.sql`artist a`;
+  const selectedJoin = scoped
+    ? Prisma.sql`JOIN selected_artists selected ON selected.id = ag.artist_id`
+    : Prisma.empty;
+  const areaMembership = area
+    ? Prisma.sql`a.id IN (SELECT member_id FROM scope_members) AND`
+    : Prisma.empty;
+  const countryId =
+    area && area.kind !== 'country'
+      ? Prisma.sql`NULL::integer`
+      : Prisma.sql`COALESCE(a.country_id, a.id)`;
+  const regionId =
+    area?.kind === 'city'
+      ? Prisma.sql`NULL::integer`
+      : Prisma.sql`CASE a.kind WHEN 'REGION' THEN a.id ELSE a.region_id END`;
+  const genreRows = summaryGenreIds?.length
+    ? Prisma.sql`
+      SELECT g.id AS genre_id, g.code, g.name, COALESCE(stats.artist_count, 0) AS artist_count
+      FROM genre g LEFT JOIN genre_stats stats ON g.id = stats.genre_id
+      WHERE g.code = ANY(${summaryGenreIds}::text[])`
+    : Prisma.sql`
+      SELECT g.id AS genre_id, g.code, g.name, stats.artist_count
+      FROM genre_stats stats JOIN genre g ON g.id = stats.genre_id
+      ORDER BY stats.artist_count DESC, g.code COLLATE "C"
+      LIMIT ${overviewGenreLimit}`;
+  const genreGeography = includeGenreGeography
+    ? Prisma.sql`,
+      returned_genre_artists AS (
+        SELECT DISTINCT genres.genre_id, ag.artist_id
+        FROM top_genres genres
+        JOIN genre_term term ON term.genre_id = genres.genre_id
+        JOIN artist_genre ag USING (source_code, term_key)
+        ${selectedJoin}
+      ),
+      genre_geography AS (
+        SELECT ga.genre_id,
+          count(DISTINCT a.id) FILTER (WHERE a.kind = 'CITY') AS "cityCount",
+          count(DISTINCT ${regionId}) AS "regionCount"
+        FROM returned_genre_artists ga
+        JOIN artist_geo links ON links.artist_id = ga.artist_id AND links.kind = ANY(${mapLinkKinds}::text[])
+        JOIN geo_area a ON a.id = links.area_id
+        WHERE ${areaMembership} TRUE
+        GROUP BY ga.genre_id
+      )`
+    : Prisma.empty;
+  const genrePayload = includeGenreGeography
+    ? Prisma.sql`${genreJson} || jsonb_build_object(
+        'cityCount', COALESCE(geo."cityCount", 0), 'regionCount', COALESCE(geo."regionCount", 0)
+      )`
+    : genreJson;
+
+  return Prisma.sql`
+    WITH ${scoped ? overviewSelection(options) : Prisma.empty}
+    artist_stats AS (SELECT ${artistCounts} FROM ${artists}),
     geo_artists AS (
-      SELECT count(DISTINCT artist_id) AS artist_count
-      FROM artist_geo
-      WHERE kind = ANY(${mapLinkKinds}::text[])
+      ${
+        area
+          ? Prisma.sql`SELECT "artistCount" AS artist_count FROM artist_stats`
+          : Prisma.sql`
+          SELECT count(DISTINCT ag.artist_id) AS artist_count
+          FROM artist_geo ag ${selectedJoin}
+          WHERE ag.kind = ANY(${mapLinkKinds}::text[])`
+      }
     ),
     geo_stats AS (
-      SELECT count(DISTINCT COALESCE(a.country_id, a.id)) AS countries,
-        count(DISTINCT CASE a.kind WHEN 'REGION' THEN a.id ELSE a.region_id END) AS regions,
+      SELECT count(DISTINCT ${countryId}) AS countries,
+        count(DISTINCT ${regionId}) AS regions,
         count(*) FILTER (WHERE a.kind = 'CITY') AS cities
       FROM geo_area a
-      WHERE EXISTS (
-        SELECT 1 FROM artist_geo ag
+      WHERE ${areaMembership} EXISTS (
+        SELECT 1 FROM artist_geo ag ${selectedJoin}
         WHERE ag.area_id = a.id AND ag.kind = ANY(${mapLinkKinds}::text[])
       )
     ),
     genre_stats AS MATERIALIZED (
       SELECT term.genre_id, count(DISTINCT artist_id) AS artist_count
-      FROM artist_genre ag ${genreJoin}
+      FROM artist_genre ag ${genreJoin} ${selectedJoin}
       GROUP BY GROUPING SETS ((term.genre_id), ())
     ),
     top_genres AS (
-      SELECT g.code, g.name, stats.artist_count
-      FROM genre_stats stats JOIN genre g ON g.id = stats.genre_id
-      ORDER BY stats.artist_count DESC, g.code COLLATE "C"
-      LIMIT ${overviewGenreLimit}
-    )
+      ${genreRows}
+    )${genreGeography}
     SELECT artist_stats.*, geo_stats.*,
+      ${area ? Prisma.sql`EXISTS (SELECT 1 FROM overview_targets) AS "areaFound",` : Prisma.empty}
       geo_artists.artist_count AS "withGeography",
       (SELECT artist_count FROM genre_stats WHERE genre_id IS NULL) AS "taggedArtistCount",
       (SELECT count(*) FROM genre_stats WHERE genre_id IS NOT NULL) AS "distinctGenreCount",
       COALESCE((
-        SELECT jsonb_agg(${genreJson} ORDER BY artist_count DESC, code COLLATE "C")
+        SELECT jsonb_agg(${genrePayload} ORDER BY artist_count DESC, code COLLATE "C")
         FROM top_genres
+        ${includeGenreGeography ? Prisma.sql`LEFT JOIN genre_geography geo USING (genre_id)` : Prisma.empty}
       ), '[]'::jsonb) AS genres
     FROM artist_stats CROSS JOIN geo_stats CROSS JOIN geo_artists
   `;
@@ -227,10 +334,11 @@ export function territorySummaries(
 export function comparisonStats(
   kind: string,
   ids: readonly string[],
+  filters: TerritoryArtistFilters,
 ): Prisma.Sql {
   const pairs = artistPairsFromTargets(
     Prisma.sql`SELECT area_id AS id, kind FROM requested_areas`,
-    {},
+    filters,
     true,
   );
   return Prisma.sql`

@@ -1,3 +1,4 @@
+import { applyDecorators } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
@@ -12,6 +13,7 @@ import {
 
 export const areaKinds = ['country', 'region', 'city'] as const;
 export type AreaKind = (typeof areaKinds)[number];
+const parentKinds = ['country', 'region'] as const;
 export const artistKinds = ['PERSON', 'GROUP'] as const;
 export type ArtistKind = (typeof artistKinds)[number];
 export const linkKinds = [
@@ -26,6 +28,26 @@ export const linkKinds = [
 export type LinkKind = (typeof linkKinds)[number];
 
 export const identifier = /^(?=.*\S)\P{Cc}+$/u;
+
+export function GenreCodesQuery(description: string) {
+  return applyDecorators(
+    ApiPropertyOptional({
+      type: 'array',
+      items: { type: 'string', maxLength: 512 },
+      maxItems: 20,
+      description,
+    }),
+    ValidateIf((_, value: unknown) => value !== undefined),
+    Transform(({ value }: { value: unknown }) =>
+      Array.isArray(value) ? value : [value],
+    ),
+    IsArray(),
+    ArrayMaxSize(20),
+    IsString({ each: true }),
+    MaxLength(512, { each: true }),
+    Matches(identifier, { each: true }),
+  );
+}
 
 export class PageQuery {
   @ApiPropertyOptional({
@@ -69,15 +91,23 @@ export class ArtistReference {
 }
 
 export class CountsQuery extends AreasQuery {
-  @ApiPropertyOptional({ enum: areaKinds })
+  @ApiPropertyOptional({
+    enum: parentKinds,
+    description:
+      'Requires parentId. A country can contain regions or cities. A region can contain cities.',
+  })
   @ValidateIf(
     (query: CountsQuery) =>
       query.parentId !== undefined || query.parentKind !== undefined,
   )
-  @IsIn(areaKinds)
-  parentKind?: AreaKind;
+  @IsIn(parentKinds)
+  parentKind?: (typeof parentKinds)[number];
 
-  @ApiPropertyOptional({ maxLength: 512, example: 'RUS' })
+  @ApiPropertyOptional({
+    maxLength: 512,
+    example: 'RUS',
+    description: 'Original map ID at parentKind. Requires parentKind.',
+  })
   @ValidateIf(
     (query: CountsQuery) =>
       query.parentId !== undefined || query.parentKind !== undefined,
@@ -87,23 +117,18 @@ export class CountsQuery extends AreasQuery {
   @Matches(identifier)
   parentId?: string;
 
-  @ApiPropertyOptional({
-    type: [String],
-    maxItems: 20,
-    description: 'Repeat the query parameter for each genre code.',
-  })
-  @ValidateIf((_, value: unknown) => value !== undefined)
-  @Transform(({ value }: { value: unknown }) =>
-    Array.isArray(value) ? value : [value],
+  @GenreCodesQuery(
+    'Repeat genreIds for canonical codes from /api/genres. Any listed genre can match. Combined with artistKinds using AND.',
   )
-  @IsArray()
-  @ArrayMaxSize(20)
-  @IsString({ each: true })
-  @MaxLength(512, { each: true })
-  @Matches(identifier, { each: true })
   genreIds?: string[];
 
-  @ApiPropertyOptional({ enum: artistKinds, isArray: true, maxItems: 2 })
+  @ApiPropertyOptional({
+    enum: artistKinds,
+    isArray: true,
+    maxItems: 2,
+    description:
+      'Repeat artistKinds for alternatives. Artists of unknown type are included only when this filter is omitted.',
+  })
   @ValidateIf((_, value: unknown) => value !== undefined)
   @Transform(({ value }: { value: unknown }) =>
     Array.isArray(value) ? value : [value],

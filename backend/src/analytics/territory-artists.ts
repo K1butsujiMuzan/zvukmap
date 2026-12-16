@@ -14,12 +14,12 @@ export interface TerritoryArtistFilters {
 }
 
 export function territoryMembers(targetIds: readonly number[]): Prisma.Sql {
-  return membersFromTargets(
+  return territoryMembersFromTargets(
     Prisma.sql`SELECT id, kind FROM geo_area WHERE id = ANY(${targetIds}::integer[])`,
   );
 }
 
-function membersFromTargets(targets: Prisma.Sql): Prisma.Sql {
+export function territoryMembersFromTargets(targets: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`
     WITH targets AS MATERIALIZED (${targets})
       SELECT id AS area_id, id AS member_id FROM targets
@@ -66,7 +66,7 @@ export function artistPairsFromTargets(
   orderByArtist = false,
 ): Prisma.Sql {
   return artistPairsFromMembers(
-    membersFromTargets(targets),
+    territoryMembersFromTargets(targets),
     filters,
     orderByArtist,
   );

@@ -244,15 +244,19 @@ export class MapService {
       id: { gt: page.after },
     };
     if (query.parentKind && query.parentId !== undefined) {
-      const parentId = await this.areaId(query.parentKind, query.parentId);
-      if (query.parentKind === 'country' && query.kind !== 'country') {
-        where.countryId = parentId;
-      } else if (query.parentKind === 'region' && query.kind === 'city') {
-        where.regionId = parentId;
-      } else {
+      if (
+        query.kind === 'country' ||
+        (query.parentKind === 'region' && query.kind !== 'city')
+      ) {
         throw new BadRequestException(
           'The requested level is not below the parent level',
         );
+      }
+      const parentId = await this.areaId(query.parentKind, query.parentId);
+      if (query.parentKind === 'country') {
+        where.countryId = parentId;
+      } else {
+        where.regionId = parentId;
       }
     }
     await this.analytics.validateGenres(genreIds);

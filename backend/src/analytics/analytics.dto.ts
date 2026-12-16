@@ -1,4 +1,9 @@
-import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PickType,
+} from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -11,7 +16,12 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
-import { CountsQuery, areaKinds, identifier } from '../map/map.dto.js';
+import {
+  CountsQuery,
+  GenreCodesQuery,
+  areaKinds,
+  identifier,
+} from '../map/map.dto.js';
 import type { AreaKind } from '../map/map.dto.js';
 import { PassportArtistTypes, PassportGenre } from '../map/passport.dto.js';
 
@@ -19,6 +29,49 @@ const rankingMetrics = ['artists', 'genres'] as const;
 export const rankingDefaultLimit = 20;
 export const overviewGenreLimit = 20;
 export const comparisonGenreLimit = 5;
+
+export class OverviewQuery extends PickType(CountsQuery, [
+  'genreIds',
+  'artistKinds',
+]) {
+  @ApiPropertyOptional({
+    enum: areaKinds,
+    description: 'Requires areaId. Omit both fields for the worldwide slice.',
+  })
+  @ValidateIf((query: OverviewQuery) => hasOverviewArea(query))
+  @IsIn(areaKinds)
+  areaKind?: AreaKind;
+
+  @ApiPropertyOptional({
+    maxLength: 512,
+    example: 'RUS',
+    description: 'Original map ID at areaKind. Requires areaKind.',
+  })
+  @ValidateIf((query: OverviewQuery) => hasOverviewArea(query))
+  @IsString()
+  @MaxLength(512)
+  @Matches(identifier)
+  areaId?: string;
+
+  @GenreCodesQuery(
+    'Repeat summaryGenreIds for canonical codes from /api/genres. Replaces the default top 20 rows, including requested genres outside the top 20. Does not filter artists or change the share denominator.',
+  )
+  summaryGenreIds?: string[];
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    default: false,
+    description:
+      'Set to true to include cityCount and regionCount in genre rows.',
+  })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsIn(['true', 'false'])
+  includeGenreGeography?: 'true' | 'false';
+}
+
+function hasOverviewArea({ areaId, areaKind }: OverviewQuery): boolean {
+  return areaId !== undefined || areaKind !== undefined;
+}
 
 export class RankingsQuery extends PickType(CountsQuery, [
   'kind',
@@ -33,7 +86,7 @@ export class RankingsQuery extends PickType(CountsQuery, [
   metric?: (typeof rankingMetrics)[number];
 
   @ApiPropertyOptional({
-    type: Number,
+    type: 'integer',
     minimum: 1,
     maximum: 50,
     default: rankingDefaultLimit,
@@ -43,9 +96,14 @@ export class RankingsQuery extends PickType(CountsQuery, [
   limit?: string;
 }
 
-export class CompareQuery extends PickType(CountsQuery, ['kind']) {
+export class CompareQuery extends PickType(CountsQuery, [
+  'kind',
+  'genreIds',
+  'artistKinds',
+]) {
   @ApiProperty({
-    type: [String],
+    type: 'array',
+    items: { type: 'string', maxLength: 512 },
     minItems: 2,
     maxItems: 5,
     uniqueItems: true,
@@ -88,9 +146,40 @@ class GenreCoverage {
   coverageRatio!: number;
 }
 
+class OverviewGenre extends OmitType(PassportGenre, ['artistCount']) {
+  @ApiProperty({
+    minimum: 0,
+    description:
+      'Unique observed artists with this canonical genre in the slice.',
+  })
+  artistCount!: number;
+
+  @ApiProperty({
+    minimum: 0,
+    maximum: 1,
+    description:
+      'Share of all unique artists in the slice. Genres can overlap.',
+  })
+  artistShare!: number;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    description:
+      'Unique confirmed cities in the slice. Included only with includeGenreGeography=true.',
+  })
+  cityCount?: number;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    description:
+      'Unique confirmed regions in the slice, including regions of observed cities. Included only with includeGenreGeography=true.',
+  })
+  regionCount?: number;
+}
+
 class AnalyticsGenres extends GenreCoverage {
-  @ApiProperty({ type: [PassportGenre], maxItems: overviewGenreLimit })
-  items!: PassportGenre[];
+  @ApiProperty({ type: [OverviewGenre], maxItems: overviewGenreLimit })
+  items!: OverviewGenre[];
 }
 
 class OverviewGeography {
@@ -111,8 +200,14 @@ class OverviewGeography {
 }
 
 export class OverviewResponse {
-  @ApiProperty({ minimum: 0 })
-  artistCount!: number;
+  @ApiProperty({
+    type: Number,
+    minimum: 0,
+    nullable: true,
+    description:
+      'Null for an empty territorial slice with unknown coverage. Zero for an exact empty worldwide slice.',
+  })
+  artistCount!: number | null;
 
   @ApiProperty({ type: PassportArtistTypes, nullable: true })
   artistTypes!: PassportArtistTypes | null;
@@ -170,7 +265,13 @@ class ComparisonGenres extends GenreCoverage {
 }
 
 class GenrePoint {
-  @ApiProperty({ type: Number, minimum: 0, nullable: true })
+  @ApiProperty({
+    type: Number,
+    minimum: 0,
+    nullable: true,
+    description:
+      'Null if the territorial slice is empty. Zero if this genre is unobserved in a nonempty slice.',
+  })
   artistCount!: number | null;
 
   @ApiProperty({ type: Number, minimum: 0, maximum: 1, nullable: true })
@@ -181,7 +282,13 @@ class ComparisonItem {
   @ApiProperty({ type: NamedReference })
   area!: NamedReference;
 
-  @ApiProperty({ type: Number, minimum: 1, nullable: true })
+  @ApiProperty({
+    type: Number,
+    minimum: 1,
+    nullable: true,
+    description:
+      'Unique observed artists after filters. Null if the territorial slice is empty.',
+  })
   artistCount!: number | null;
 
   @ApiProperty({ type: PassportArtistTypes, nullable: true })

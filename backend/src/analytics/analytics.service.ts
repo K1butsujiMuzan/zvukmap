@@ -10,6 +10,7 @@ import { rankingDefaultLimit } from './analytics.dto.js';
 import type {
   CompareQuery,
   CompareResponse,
+  OverviewQuery,
   OverviewResponse,
   RankingsQuery,
   RankingsResponse,
@@ -28,6 +29,10 @@ import { territoryArtistCounts } from './territory-artists.js';
 import type { TerritoryArtistFilters } from './territory-artists.js';
 
 const readSnapshot = { isolationLevel: 'RepeatableRead' } as const;
+
+function canonicalValues<T extends string>(values?: readonly T[]): T[] {
+  return [...new Set(values)].sort();
+}
 
 function artistTypes(
   row: Pick<OverviewRow, 'groupCount' | 'personCount' | 'unknownCount'>,
@@ -82,13 +87,43 @@ export class AnalyticsService {
       throw new BadRequestException('Unknown genre ID');
   }
 
-  overview(): Promise<OverviewResponse> {
-    return this.overviews.get('world', async () => {
-      const [row] = await this.prisma.$queryRaw<OverviewRow[]>(overviewStats());
+  overview(query: OverviewQuery): Promise<OverviewResponse> {
+    const { areaKind, areaId } = query;
+    const area =
+      areaKind && areaId ? { kind: areaKind, mapId: areaId } : undefined;
+    const genreIds = canonicalValues(query.genreIds);
+    const artistKinds = canonicalValues(query.artistKinds);
+    const summaryGenreIds = canonicalValues(query.summaryGenreIds);
+    const includeGenreGeography = query.includeGenreGeography === 'true';
+    const key = JSON.stringify([
+      areaKind,
+      areaId,
+      genreIds,
+      artistKinds,
+      summaryGenreIds,
+      includeGenreGeography,
+    ]);
+
+    return this.overviews.get(key, async () => {
+      await this.validateGenres(
+        canonicalValues([...genreIds, ...summaryGenreIds]),
+      );
+      const [row] = await this.prisma.$queryRaw<OverviewRow[]>(
+        overviewStats({
+          area,
+          filters: { genreIds, artistKinds },
+          summaryGenreIds,
+          includeGenreGeography,
+        }),
+      );
+      if (area && !row.areaFound)
+        throw new NotFoundException(
+          'Territory not found at the requested level',
+        );
       const artistCount = Number(row.artistCount);
       if (!artistCount)
         return {
-          artistCount,
+          artistCount: area ? null : 0,
           artistTypes: null,
           geography: null,
           genres: null,
@@ -104,7 +139,13 @@ export class AnalyticsService {
           regions: Number(row.regions),
           cities: Number(row.cities),
         },
-        genres: { ...genreCoverage(row, artistCount), items: row.genres },
+        genres: {
+          ...genreCoverage(row, artistCount),
+          items: row.genres.map((genre) => ({
+            ...genre,
+            artistShare: genre.artistCount / artistCount,
+          })),
+        },
       };
     });
   }
@@ -112,26 +153,20 @@ export class AnalyticsService {
   rankings(query: RankingsQuery): Promise<RankingsResponse> {
     const { kind, parentKind, parentId, metric = 'artists' } = query;
     const limit = Number(query.limit ?? rankingDefaultLimit);
-    if (
-      parentKind &&
-      (kind === 'country' || parentKind === 'city' || parentKind === kind)
-    )
+    if (parentKind && (kind === 'country' || parentKind === kind))
       throw new BadRequestException(
         'The requested level is not below the parent level',
       );
 
-    const genreIds = [...new Set(query.genreIds)].sort();
-    const artistKinds = [...new Set(query.artistKinds)].sort();
+    const genreIds = canonicalValues(query.genreIds);
+    const artistKinds = canonicalValues(query.artistKinds);
     const filters = { genreIds, artistKinds };
     const load = async (
       db: Prisma.TransactionClient,
     ): Promise<RankingsResponse> => {
       await this.validateGenres(genreIds, db);
       let parent: { kind: 'country' | 'region'; id: number } | undefined;
-      if (
-        (parentKind === 'country' || parentKind === 'region') &&
-        parentId !== undefined
-      ) {
+      if (parentKind && parentId !== undefined) {
         const area = await db.geoArea.findUnique({
           where: {
             kind_mapId: { kind: parentKind.toUpperCase(), mapId: parentId },
@@ -182,10 +217,19 @@ export class AnalyticsService {
     );
   }
 
-  compare({ kind, ids }: CompareQuery): Promise<CompareResponse> {
-    return this.comparisons.get(JSON.stringify([kind, ids]), async () => {
+  compare({
+    kind,
+    ids,
+    genreIds: genres,
+    artistKinds: kinds,
+  }: CompareQuery): Promise<CompareResponse> {
+    const genreIds = canonicalValues(genres);
+    const artistKinds = canonicalValues(kinds);
+    const key = JSON.stringify([kind, ids, genreIds, artistKinds]);
+    return this.comparisons.get(key, async () => {
+      await this.validateGenres(genreIds);
       const rows = await this.prisma.$queryRaw<ComparisonRow[]>(
-        comparisonStats(kind.toUpperCase(), ids),
+        comparisonStats(kind.toUpperCase(), ids, { genreIds, artistKinds }),
       );
       if (rows.length !== ids.length)
         throw new NotFoundException(
