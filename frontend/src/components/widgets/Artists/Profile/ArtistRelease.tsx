@@ -1,6 +1,11 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 
+import {
+  Skeleton,
+  SkeletonRows,
+  SkeletonStatus,
+} from '@/components/ui/Skeleton/Skeleton'
 import { useCatalogPages } from '@/hooks/useCatalogPages'
 import {
   CatalogRequestError,
@@ -54,13 +59,21 @@ export function ArtistRelease({
       <Link href={backUrl} className={styles.textLink} scroll={false}>
         ← К дискографии
       </Link>
-      <p className={styles.muted} role="status">
-        {error === 'missing'
-          ? 'Издание этого релиза не найдено.'
-          : error === 'unavailable'
-            ? 'Не удалось загрузить релиз.'
-            : 'Загружаем релиз…'}
-      </p>
+      {error ? (
+        <p className={styles.muted} role="status">
+          {error === 'missing'
+            ? 'Издание этого релиза не найдено.'
+            : 'Не удалось загрузить релиз.'}
+        </p>
+      ) : (
+        <SkeletonStatus label="Загружаем релиз…">
+          <div className={styles.releaseHero}>
+            <Skeleton height="auto" className={styles.albumCover} />
+            <SkeletonRows count={3} height={22} />
+          </div>
+          <SkeletonRows height={41} />
+        </SkeletonStatus>
+      )}
       {error === 'unavailable' && (
         <button
           type="button"
@@ -104,7 +117,7 @@ function Edition({
       tracks={pages.page?.items ?? []}
       onPlay={onPlay}
     >
-      <MediaPaging {...pages} />
+      <MediaPaging {...pages} kind="tracks" />
     </ReleaseDetail>
   )
 }

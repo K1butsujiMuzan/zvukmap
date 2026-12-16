@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
+import { Skeleton } from '@/components/ui/Skeleton/Skeleton'
 import type { FormEvent } from 'react'
 
 import {
@@ -320,8 +321,13 @@ export function AuthForm({
               type="submit"
               className={styles.primary}
               disabled={submitting}
+              aria-label={submitting ? 'Отправляем форму…' : undefined}
             >
-              {submitting ? 'Подождите…' : submitLabels[mode]}
+              {submitting ? (
+                <Skeleton width="55%" height={16} />
+              ) : (
+                submitLabels[mode]
+              )}
             </button>
           </form>
 

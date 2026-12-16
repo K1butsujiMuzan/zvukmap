@@ -111,7 +111,7 @@ export function PlaceResults({
           <div className={styles.placeLinks}>
             <Link
               className={styles.catalogLink}
-              href={cityPassportUrl(place.id, filters.genreId)}
+              href={cityPassportUrl(place.id, genreId)}
             >
               Открыть музыкальный паспорт →
             </Link>

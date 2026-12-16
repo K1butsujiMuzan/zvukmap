@@ -154,6 +154,7 @@ export function TourBuilder({ catalog }: { catalog: MusicCatalog }) {
   return (
     <TourFrame
       mapOnly={mapOnly}
+      mapPending={!geography && !failed}
       stageRef={stage}
       stopCount={geography ? route.length : undefined}
       onKeyDown={(event) => {

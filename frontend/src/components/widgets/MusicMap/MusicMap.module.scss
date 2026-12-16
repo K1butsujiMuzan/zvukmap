@@ -401,6 +401,10 @@ html:has(.map) {
   }
 }
 
+.layerSkeleton {
+  margin-inline: auto;
+}
+
 .announcement {
   position: absolute;
   inline-size: 1px;

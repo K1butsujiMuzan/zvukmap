@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import type { ReactNode } from 'react'
 
 import { SiteHeader } from '@/components/layouts/SiteHeader/SiteHeader'
+import { Skeleton, SkeletonStatus } from '@/components/ui/Skeleton/Skeleton'
 
 import { AuthBackground } from './AuthBackground'
 import { AuthForm } from './AuthForm'
@@ -50,9 +51,24 @@ export function ResetPasswordPage({ searchParams }: ResetPasswordProps) {
     <AuthPage>
       <Suspense
         fallback={
-          <p className={styles.notice} role="status">
-            Открываем форму смены пароля…
-          </p>
+          <SkeletonStatus
+            className={styles.card}
+            label="Открываем форму смены пароля…"
+          >
+            <div className={styles.title}>
+              <Skeleton width="75%" height={38} />
+            </div>
+            <div className={styles.form}>
+              {[0, 1].map((field) => (
+                <div key={field}>
+                  <Skeleton width="42%" height={14} />
+                  <Skeleton height={42} />
+                </div>
+              ))}
+              <Skeleton height={48} />
+              <Skeleton width="60%" height={16} />
+            </div>
+          </SkeletonStatus>
         }
       >
         <ResetPasswordForm searchParams={searchParams} />

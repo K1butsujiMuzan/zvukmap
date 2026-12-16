@@ -1,12 +1,17 @@
 import { useCallback } from 'react'
 
+import { SkeletonRows, SkeletonStatus } from '@/components/ui/Skeleton/Skeleton'
 import { useCatalogResource } from '@/hooks/useCatalogResource'
 import { getTerritoryStats } from '@/services/music-catalog/live-catalog-client'
 import type { CatalogTerritoryKind } from '@/shared/types/live-catalog'
 import type { MusicGenre } from '@/shared/types/music-catalog'
 
 import { CatalogGenreFilter } from './CatalogSummary/CatalogGenreFilter'
-import { CatalogStats } from './CatalogSummary/CatalogSummary'
+import {
+  CatalogStats,
+  CatalogStatsSkeleton,
+} from './CatalogSummary/CatalogSummary'
+import summaryStyles from './CatalogSummary/CatalogSummary.module.scss'
 import styles from './MusicMap.module.scss'
 
 export function PlaceOverview({
@@ -43,11 +48,7 @@ export function PlaceOverview({
     <>
       <section>
         <h2 className={styles.resultsTitle}>Общая статистика</h2>
-        {result.status === 'loading' && (
-          <p className={styles.empty} role="status">
-            Загружаем статистику…
-          </p>
-        )}
+        {result.status === 'loading' && <CatalogStatsSkeleton />}
         {result.status === 'error' && (
           <div className={styles.empty} role="status">
             <p>Не удалось загрузить статистику.</p>
@@ -76,6 +77,14 @@ export function PlaceOverview({
         onSelect={onSelectGenre}
         onClear={onClearGenre}
       />
+      {result.status === 'loading' && (
+        <SkeletonStatus
+          className={summaryStyles.genreFilter}
+          label="Загружаем жанры…"
+        >
+          <SkeletonRows height={39} />
+        </SkeletonStatus>
+      )}
     </>
   )
 }

@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 
+import { Skeleton, SkeletonStatus } from '@/components/ui/Skeleton/Skeleton'
 import { useCatalogPages } from '@/hooks/useCatalogPages'
 import { getCatalogArtists } from '@/services/music-catalog/live-catalog-client'
 import { ARTIST_AVAILABILITY_FILTERS } from '@/shared/constants/artist-filters'
@@ -45,9 +46,18 @@ export function PlaceArtistResults({
   }
   if (loading) {
     return (
-      <p className={styles.empty} role="status">
-        Загружаем исполнителей…
-      </p>
+      <SkeletonStatus
+        className={styles.artists}
+        label="Загружаем исполнителей…"
+      >
+        {[0, 1, 2].map((item) => (
+          <div className={styles.artist} key={item} aria-hidden="true">
+            <Skeleton width="59%" height={18} />
+            <Skeleton width="79%" height={13} />
+            <Skeleton width="39%" height={13} />
+          </div>
+        ))}
+      </SkeletonStatus>
     )
   }
   const artists = page?.items.slice(0, previewSize) ?? []

@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 
+import { Skeleton } from '../Skeleton/Skeleton'
 import { useSelectPopup } from './use-select-popup'
 
 import styles from './Select.module.scss'
@@ -24,6 +25,7 @@ export function Select<Id extends OptionId>({
   value,
   options,
   disabled,
+  loading,
   onChange,
 }: {
   label: string
@@ -32,6 +34,7 @@ export function Select<Id extends OptionId>({
   value: Id
   options: readonly SelectOption<Id>[]
   disabled?: boolean
+  loading?: boolean
   onChange: (value: Id) => void
 }) {
   const id = useId()
@@ -41,7 +44,7 @@ export function Select<Id extends OptionId>({
   const input = useRef({ text: '', time: 0 })
   const [highlighted, setHighlighted] = useState<number | null>(null)
   const selectedIndex = options.findIndex((option) => option.id === value)
-  const isDisabled = disabled || options.length === 0
+  const isDisabled = loading || disabled || options.length === 0
   const open = highlighted !== null && !isDisabled
   const activeIndex = Math.min(
     highlighted ?? Math.max(0, selectedIndex),
@@ -149,6 +152,7 @@ export function Select<Id extends OptionId>({
         type="button"
         role="combobox"
         aria-label={label}
+        aria-busy={loading || undefined}
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-activedescendant={open ? `${listId}-${activeIndex}` : undefined}
@@ -160,9 +164,14 @@ export function Select<Id extends OptionId>({
           else setHighlighted(activeIndex)
         }}
       >
-        <span className={styles.value}>
-          {options[selectedIndex]?.name ?? String(value ?? 'Выберите вариант')}
-        </span>
+        {loading ? (
+          <Skeleton width="70%" height={14} />
+        ) : (
+          <span className={styles.value}>
+            {options[selectedIndex]?.name ??
+              String(value ?? 'Выберите вариант')}
+          </span>
+        )}
         <svg
           className={styles.chevron}
           viewBox="0 0 16 16"

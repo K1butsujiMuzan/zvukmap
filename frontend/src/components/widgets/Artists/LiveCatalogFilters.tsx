@@ -15,11 +15,13 @@ import styles from '@/components/ui/CatalogFilter/CatalogFilter.module.scss'
 export function LiveCatalogFilters({
   filters,
   options,
+  loading,
   onApply,
   onClear,
 }: {
   filters: ArtistFilters
   options: CatalogFilterOptions
+  loading?: boolean
   onApply: (filters: ArtistFilters) => void
   onClear: () => void
 }) {
@@ -43,6 +45,7 @@ export function LiveCatalogFilters({
           label="Музыкальный жанр"
           all="Все жанры"
           options={options.genres}
+          loading={loading}
           value={draft.genreId}
           disabled={!options.genres.length}
           onChange={(genreId) => setDraft({ ...draft, genreId })}
@@ -53,6 +56,7 @@ export function LiveCatalogFilters({
             label="Страна"
             all="Все страны"
             options={options.countries}
+            loading={loading}
             value={draft.countryCode}
             disabled={!options.countries.length}
             onChange={(countryCode) =>
@@ -68,6 +72,7 @@ export function LiveCatalogFilters({
             label="Регион"
             all="Все регионы"
             options={regions}
+            loading={loading}
             value={draft.regionId}
             disabled={!regions.length}
             onChange={(regionId) =>
@@ -145,7 +150,8 @@ function CityFilter({
     <>
       <FilterSelect
         label="Город"
-        all={cities || hasError ? 'Все города' : 'Загружаем города…'}
+        all="Все города"
+        loading={!cities && !hasError}
         options={cities ?? []}
         value={cityId}
         disabled={!cities}

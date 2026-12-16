@@ -16,6 +16,7 @@
 
 .community {
   --chart-secondary: var(--color-map-marker);
+  --chart-unknown: var(--color-text-muted);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -33,7 +34,8 @@
   border-radius: 50%;
   background: conic-gradient(
     var(--color-accent) var(--group-share),
-    var(--chart-secondary) 0
+    var(--chart-secondary) 0 var(--known-share),
+    var(--chart-unknown) 0
   );
 
   &[data-empty='true'] {
@@ -86,5 +88,9 @@
 
   &[data-secondary] {
     background: var(--chart-secondary);
+  }
+
+  &[data-unknown] {
+    background: var(--chart-unknown);
   }
 }

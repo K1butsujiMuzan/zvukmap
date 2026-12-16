@@ -33,6 +33,10 @@ type ApiTerritoryStats = Pick<
   CatalogTerritoryStats,
   'artistCount' | 'artistTypes'
 > & {
+  area: Area & {
+    parent: { kind: Area['kind']; id: string } | null
+    coordinates: [number, number] | null
+  }
   genres: {
     distinctGenreCount: number
     items: (CatalogOption & { artistCount: number })[]
@@ -330,7 +334,7 @@ function toOptions(items: CatalogOption[]) {
 
 export async function getCatalogFilterOptions(): Promise<CatalogFilterOptions> {
   const [genres, countries, regions] = await Promise.all([
-    readDirectory<CatalogOption>('genres'),
+    listCatalogGenres(),
     readDirectory<Area>(
       'geography/areas',
       new URLSearchParams({ kind: 'country' })
@@ -355,6 +359,14 @@ export async function getCatalogFilterOptions(): Promise<CatalogFilterOptions> {
   }
 }
 
+function listCatalogGenres() {
+  return readDirectory<CatalogOption>('genres')
+}
+
+export async function findCatalogGenre(id: string) {
+  return (await listCatalogGenres()).find((genre) => genre.id === id)
+}
+
 export async function listCatalogCities({
   regionId,
   countryCode,
@@ -375,17 +387,19 @@ export async function listCatalogCities({
   )
 }
 
-export async function getCatalogTerritoryStats(
-  kind: CatalogTerritoryKind,
-  id: string
-): Promise<CatalogTerritoryStats> {
-  const { artistCount, artistTypes, genres } =
-    await getApiData<ApiTerritoryStats>(
-      `geography/areas/${kind}/${areaId(id)}/passport`,
-      undefined,
-      300
-    )
+function readTerritoryPassport(kind: CatalogTerritoryKind, id: string) {
+  return getApiData<ApiTerritoryStats>(
+    `geography/areas/${kind}/${areaId(id)}/passport`,
+    undefined,
+    300
+  )
+}
 
+function mapTerritoryStats({
+  artistCount,
+  artistTypes,
+  genres,
+}: ApiTerritoryStats): CatalogTerritoryStats {
   return {
     artistCount,
     artistTypes,
@@ -396,6 +410,24 @@ export async function getCatalogTerritoryStats(
         count: artistCount,
       })),
     },
+  }
+}
+
+export async function getCatalogTerritoryStats(
+  kind: CatalogTerritoryKind,
+  id: string
+) {
+  return mapTerritoryStats(await readTerritoryPassport(kind, id))
+}
+
+export async function getCatalogCityPassport(id: string) {
+  if (!/^[\w:-]{1,512}$/.test(id)) return
+
+  try {
+    const passport = await readTerritoryPassport('city', id)
+    return { area: passport.area, stats: mapTerritoryStats(passport) }
+  } catch (error) {
+    if (!isNotFound(error)) throw error
   }
 }
 

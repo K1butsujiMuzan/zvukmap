@@ -4,6 +4,11 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 
 import { SiteHeader } from '@/components/layouts/SiteHeader/SiteHeader'
+import {
+  Skeleton,
+  SkeletonMap,
+  SkeletonStatus,
+} from '@/components/ui/Skeleton/Skeleton'
 import { getMusicCatalog } from '@/services/music-catalog/get-music-catalog'
 import type { MapPlace } from '@/shared/types/map-place'
 import type {
@@ -432,20 +437,25 @@ export function MusicMap() {
             />
           )}
         </svg>
-        {(hasMapDataError || isRegionLayerLoading) && (
+        {!world && !mapError && <SkeletonMap />}
+        {isRegionLayerLoading && (
+          <SkeletonStatus className={styles.status} label="Загружаем регионы…">
+            <Skeleton
+              width={155}
+              height={22}
+              shape="pill"
+              className={styles.layerSkeleton}
+            />
+          </SkeletonStatus>
+        )}
+        {hasMapDataError && (
           <div className={styles.status} role="status">
-            {isRegionLayerLoading ? (
-              'Загружаем регионы…'
-            ) : (
-              <>
-                {mapError
-                  ? 'Не удалось загрузить карту.'
-                  : 'Не удалось загрузить регионы и города.'}{' '}
-                <button type="button" onClick={retryMapData}>
-                  Повторить
-                </button>
-              </>
-            )}
+            {mapError
+              ? 'Не удалось загрузить карту.'
+              : 'Не удалось загрузить регионы и города.'}{' '}
+            <button type="button" onClick={retryMapData}>
+              Повторить
+            </button>
           </div>
         )}
       </div>

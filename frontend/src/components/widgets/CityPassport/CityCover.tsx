@@ -44,46 +44,52 @@ export function CityCover({ city }: { city: CityPassportData }) {
     ])
   const path = geoPath(projection).digits(1)
 
-  return (
+  const drawing = (
+    <svg
+      viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+    >
+      {city.country && (
+        <path
+          className={styles.coverLand}
+          d={path(city.country) ?? undefined}
+        />
+      )}
+      {city.region && (
+        <path
+          className={styles.coverRegion}
+          d={path(city.region) ?? undefined}
+        />
+      )}
+      <path
+        className={styles.coverGrid}
+        d={path(geoGraticule().step([4, 4])()) ?? undefined}
+      />
+      <circle
+        className={styles.coverRing}
+        cx={WIDTH / 2}
+        cy={HEIGHT / 2}
+        r={13}
+      />
+      <circle
+        className={styles.coverMarker}
+        cx={WIDTH / 2}
+        cy={HEIGHT / 2}
+        r={5}
+      />
+    </svg>
+  )
+
+  return city.isOnMap ? (
     <Link
       className={styles.cover}
       href={cityMapUrl(city.id)}
       aria-label={`Показать город ${city.name} на карте`}
     >
-      <svg
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
-      >
-        {city.country && (
-          <path
-            className={styles.coverLand}
-            d={path(city.country) ?? undefined}
-          />
-        )}
-        {city.region && (
-          <path
-            className={styles.coverRegion}
-            d={path(city.region) ?? undefined}
-          />
-        )}
-        <path
-          className={styles.coverGrid}
-          d={path(geoGraticule().step([4, 4])()) ?? undefined}
-        />
-        <circle
-          className={styles.coverRing}
-          cx={WIDTH / 2}
-          cy={HEIGHT / 2}
-          r={13}
-        />
-        <circle
-          className={styles.coverMarker}
-          cx={WIDTH / 2}
-          cy={HEIGHT / 2}
-          r={5}
-        />
-      </svg>
+      {drawing}
     </Link>
+  ) : (
+    <div className={styles.cover}>{drawing}</div>
   )
 }

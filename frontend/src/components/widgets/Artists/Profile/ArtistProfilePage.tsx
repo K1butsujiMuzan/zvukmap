@@ -7,6 +7,7 @@ import { getCatalogProfile } from '@/services/music-catalog/live-catalog-api'
 import { PAGES_CONFIG } from '@/shared/configs/pages.config'
 
 import { hasMapCity } from '../../MusicMap/data/load-map'
+import { ArtistProfileSkeleton } from './ArtistProfileSkeleton'
 import { ArtistProfileView } from './ArtistProfileView'
 
 import styles from './ArtistProfile.module.scss'
@@ -22,17 +23,13 @@ export function ArtistProfileNotFound() {
   )
 }
 
-function ProfileLoading() {
-  return <p role="status">Загружаем профиль исполнителя…</p>
-}
-
 export function ArtistProfilePage({
   params,
 }: {
   params: Promise<{ artistId: string }>
 }) {
   return (
-    <Suspense fallback={<ProfileLoading />}>
+    <Suspense fallback={<ArtistProfileSkeleton />}>
       <ProfileData params={params} />
     </Suspense>
   )

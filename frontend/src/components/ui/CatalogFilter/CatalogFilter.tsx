@@ -12,6 +12,7 @@ import type {
 import { filterArtists, hasArtistFilters } from '@/utils/filter-artists'
 
 import { Select } from '../Select/Select'
+import { SkeletonRows, SkeletonStatus } from '../Skeleton/Skeleton'
 
 import styles from './CatalogFilter.module.scss'
 
@@ -47,9 +48,12 @@ export function CatalogFilter({
 
   if (!catalog) {
     return (
-      <p className={styles.status} role="status">
-        Загружаем каталог…
-      </p>
+      <SkeletonStatus
+        className={styles.status}
+        label="Загружаем фильтры каталога…"
+      >
+        <SkeletonRows count={5} />
+      </SkeletonStatus>
     )
   }
 
@@ -183,6 +187,7 @@ export function FilterSelect<Id extends string>({
   value,
   onChange,
   disabled,
+  loading,
 }: {
   label: string
   all: string
@@ -190,6 +195,7 @@ export function FilterSelect<Id extends string>({
   value?: Id
   onChange: (value?: Id) => void
   disabled?: boolean
+  loading?: boolean
 }) {
   const missingValue =
     value !== undefined && !options.some(({ id }) => id === value)
@@ -200,6 +206,7 @@ export function FilterSelect<Id extends string>({
       showLabel
       value={value}
       disabled={disabled}
+      loading={loading}
       options={[
         { id: undefined, name: all },
         ...(missingValue ? [{ id: value, name: value }] : []),

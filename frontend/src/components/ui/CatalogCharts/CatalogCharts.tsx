@@ -15,11 +15,13 @@ export function CountBar({ value, max }: { value: number; max: number }) {
 export function CommunityChart({
   groups,
   solo,
+  unknown = 0,
 }: {
   groups: number
   solo: number
+  unknown?: number
 }) {
-  const total = groups + solo
+  const total = groups + solo + unknown
   const groupShare = total ? groups / total : 0
   const soloShare = total ? solo / total : 0
 
@@ -27,7 +29,12 @@ export function CommunityChart({
     <div className={styles.community}>
       <div
         className={styles.donut}
-        style={{ '--group-share': `${groupShare * 100}%` } as CSSProperties}
+        style={
+          {
+            '--group-share': `${groupShare * 100}%`,
+            '--known-share': `${total ? ((groups + solo) / total) * 100 : 0}%`,
+          } as CSSProperties
+        }
         data-empty={!total}
         aria-hidden="true"
       >
@@ -51,6 +58,15 @@ export function CommunityChart({
             <small>{formatCount(solo)}</small>
           </div>
         </li>
+        {unknown > 0 && (
+          <li>
+            <span className={styles.dot} data-unknown aria-hidden="true" />
+            <div>
+              Тип не указан <strong>{formatShare(unknown / total)}</strong>
+              <small>{formatCount(unknown)}</small>
+            </div>
+          </li>
+        )}
       </ul>
     </div>
   )

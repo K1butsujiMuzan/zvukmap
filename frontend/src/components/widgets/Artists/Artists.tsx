@@ -11,6 +11,7 @@ import {
 } from 'react'
 
 import { Select } from '@/components/ui/Select/Select'
+import { Skeleton, SkeletonStatus } from '@/components/ui/Skeleton/Skeleton'
 import { useCatalogPages } from '@/hooks/useCatalogPages'
 import {
   getCatalogArtists,
@@ -31,6 +32,7 @@ import {
 } from '@/utils/artist-catalog-url'
 
 import { ArtistCard } from './ArtistCard'
+import { ArtistCardsSkeleton } from './ArtistCardsSkeleton'
 import { LiveCatalogFilters } from './LiveCatalogFilters'
 
 import styles from './Artists.module.scss'
@@ -50,9 +52,18 @@ export function Artists() {
       </header>
       <Suspense
         fallback={
-          <p className={styles.status} role="status">
-            Загружаем каталог…
-          </p>
+          <>
+            <SkeletonStatus
+              className={styles.toolbar}
+              label="Загружаем фильтры каталога…"
+            >
+              <Skeleton className={styles.search} height={42} />
+              {Array.from({ length: 5 }, (_, index) => (
+                <Skeleton height={42} key={index} />
+              ))}
+            </SkeletonStatus>
+            <ArtistCardsSkeleton />
+          </>
         }
       >
         <ArtistCatalog />
@@ -137,6 +148,7 @@ function ArtistCatalog() {
         </label>
         <QuickFilter
           title="Музыкальный жанр"
+          loading={!options && !optionsError}
           all="Все жанры"
           options={directories.genres}
           value={filters.genreId}
@@ -144,6 +156,7 @@ function ArtistCatalog() {
         />
         <QuickFilter
           title="Страна"
+          loading={!options && !optionsError}
           all="Все страны"
           options={directories.countries}
           value={filters.countryCode}
@@ -158,6 +171,7 @@ function ArtistCatalog() {
         />
         <QuickFilter
           title="Регион"
+          loading={!options && !optionsError}
           all="Все регионы"
           options={regions}
           value={filters.regionId}
@@ -234,6 +248,7 @@ function ArtistCatalog() {
               key={url}
               filters={filters}
               options={directories}
+              loading={!options && !optionsError}
               onApply={(next) => {
                 applyFilters(next)
                 closeFilters()
@@ -305,11 +320,7 @@ function CatalogResults({
   ].filter(({ label }) => Boolean(label))
 
   return (
-    <section
-      className={styles.results}
-      aria-label="Результаты каталога"
-      aria-busy={loading}
-    >
+    <section className={styles.results} aria-label="Результаты каталога">
       {chips.length > 0 && (
         <ul className={styles.chips} aria-label="Применённые фильтры">
           {chips.map(({ key, label }) => (
@@ -373,10 +384,10 @@ function CatalogResults({
           </button>
         </div>
       )}
-      {!page && loading && (
-        <p className={styles.status} role="status">
-          Загружаем каталог…
-        </p>
+      {loading && (
+        <ArtistCardsSkeleton
+          label={page ? 'Подгружаем исполнителей…' : undefined}
+        />
       )}
       {page?.nextCursor && !hasError && (
         <button
@@ -385,7 +396,7 @@ function CatalogResults({
           disabled={loading}
           onClick={loadMore}
         >
-          {loading ? 'Загружаем…' : 'Показать ещё'}
+          Показать ещё
         </button>
       )}
     </section>
@@ -397,12 +408,14 @@ function QuickFilter<Id extends string>({
   all,
   options,
   value,
+  loading,
   onChange,
 }: {
   title: string
   all: string
   options: readonly { id: Id; name: string }[]
   value?: Id
+  loading?: boolean
   onChange: (value?: Id) => void
 }) {
   const missingValue =
@@ -412,6 +425,7 @@ function QuickFilter<Id extends string>({
       label={title}
       value={value}
       disabled={!options.length}
+      loading={loading}
       options={[
         { id: undefined, name: all },
         ...(missingValue ? [{ id: value, name: title }] : []),

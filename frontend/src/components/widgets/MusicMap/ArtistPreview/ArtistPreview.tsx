@@ -1,6 +1,11 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 
+import {
+  Skeleton,
+  SkeletonRows,
+  SkeletonStatus,
+} from '@/components/ui/Skeleton/Skeleton'
 import { getArtistProfile } from '@/services/music-catalog/get-artist-profile'
 import { ARTIST_KIND_LABELS } from '@/shared/constants/artist-filters'
 import type {
@@ -169,9 +174,11 @@ export function ArtistPreview({
       </div>
 
       {details.status === 'loading' && (
-        <p className={styles.muted} role="status">
-          Загружаем профиль…
-        </p>
+        <SkeletonStatus className={styles.section} label="Загружаем профиль…">
+          <Skeleton width="49%" height={20} />
+          <SkeletonRows height={36} />
+          <Skeleton width="71%" height={38} />
+        </SkeletonStatus>
       )}
       {details.status === 'error' && (
         <div className={styles.section}>

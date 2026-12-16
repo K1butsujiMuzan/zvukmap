@@ -218,7 +218,7 @@ export function ArtistProfileView({
               tracks={trackPages.page ? tracks : null}
               onPlay={playTrack}
             >
-              <MediaPaging {...trackPages} />
+              <MediaPaging {...trackPages} kind="tracks" />
             </ProfileTracks>
           )}
           {tab === 'albums' &&
@@ -237,7 +237,7 @@ export function ArtistProfileView({
                 releases={releasePages.page ? releases : null}
                 releaseUrl={openRelease}
               >
-                <MediaPaging {...releasePages} />
+                <MediaPaging {...releasePages} kind="releases" />
               </ProfileReleases>
             ))}
         </div>

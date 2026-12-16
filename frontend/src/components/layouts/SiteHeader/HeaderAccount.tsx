@@ -3,13 +3,14 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 
+import { Skeleton } from '@/components/ui/Skeleton/Skeleton'
 import { getSession, signOut } from '@/services/auth/auth-client'
 import { PAGES_CONFIG } from '@/shared/configs/pages.config'
 
 import styles from './SiteHeader.module.scss'
 
 export function HeaderAccount() {
-  const [signedIn, setSignedIn] = useState(false)
+  const [signedIn, setSignedIn] = useState<boolean>()
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [error, setError] = useState('')
 
@@ -19,7 +20,9 @@ export function HeaderAccount() {
       .then((user) => {
         if (active) setSignedIn(Boolean(user))
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (active) setSignedIn(false)
+      })
     return () => {
       active = false
     }
@@ -38,6 +41,15 @@ export function HeaderAccount() {
     }
   }
 
+  if (signedIn === undefined) {
+    return (
+      <div className={styles.accountLoading} role="status">
+        <span className="visually-hidden">Проверяем сеанс…</span>
+        <Skeleton height={40} shape="pill" />
+      </div>
+    )
+  }
+
   if (!signedIn) {
     return (
       <Link className={styles.login} href={PAGES_CONFIG.LOGIN}>
@@ -53,10 +65,12 @@ export function HeaderAccount() {
         className={styles.login}
         type="button"
         disabled={isSigningOut}
+        aria-label={isSigningOut ? 'Выходим из аккаунта…' : undefined}
+        aria-busy={isSigningOut || undefined}
         onClick={leave}
       >
         <AccountIcon />
-        {isSigningOut ? 'Выходим…' : 'Выйти'}
+        {isSigningOut ? <Skeleton width={42} height={12} /> : 'Выйти'}
       </button>
       {error && (
         <p className={styles.accountError} role="status">

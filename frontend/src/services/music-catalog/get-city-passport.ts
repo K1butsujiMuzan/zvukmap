@@ -2,37 +2,38 @@ import {
   loadDetails,
   loadMap,
 } from '@/components/widgets/MusicMap/data/load-map'
-import { filterArtists } from '@/utils/filter-artists'
-
-import { getMusicCatalog } from './get-music-catalog'
+import { getCatalogCityPassport } from './live-catalog-api'
 
 export async function getCityPassport(cityId: string) {
-  const [catalog, map, details] = await Promise.all([
-    getMusicCatalog(),
-    loadMap(),
-    loadDetails(),
-  ])
+  const passport = await getCatalogCityPassport(cityId)
+  if (!passport) return
 
-  const artists = filterArtists(catalog.artists, { cityId })
-  const origin = artists[0]?.origin
-  const city = details.cities.find(({ id }) => id === cityId)
-  const name = origin?.cityName ?? city?.name
-  if (!name) return null
+  const { area, stats } = passport
+  const [map, details] = await Promise.all([loadMap(), loadDetails()])
 
-  const countryCode = city?.countryCode ?? origin?.countryCode
-  const regionId = city?.regionId ?? origin?.regionId
+  const city = details.cities.find(({ id }) => id === area.id)
+  const countryCode =
+    area.countryCode && area.countryCode !== area.id
+      ? area.countryCode
+      : city?.countryCode
+  const regionId =
+    area.regionId ??
+    (area.parent?.kind === 'region' ? area.parent.id : undefined) ??
+    city?.regionId
   const region = details.regions.find(({ id }) => id === regionId)
   const country = map.countries.find(({ id }) => id === countryCode)
 
   return {
-    id: cityId,
-    name,
-    regionName: origin?.regionName ?? region?.properties.name,
+    id: area.id,
+    name: area.name,
+    countryCode,
+    regionName: region?.properties.name,
     countryName: country?.properties.name ?? countryCode,
-    coordinates: city?.coordinates,
+    coordinates: area.coordinates ?? city?.coordinates,
+    isOnMap: Boolean(city),
     country,
     region,
-    artists,
+    stats,
   }
 }
 

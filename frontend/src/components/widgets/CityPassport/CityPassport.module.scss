@@ -258,6 +258,18 @@
   padding: 0;
 }
 
+.moreGenres {
+  margin-block-start: 7px;
+
+  summary {
+    cursor: pointer;
+  }
+}
+
+.retry {
+  margin-block-start: 8px;
+}
+
 .genre {
   display: grid;
   grid-template-columns: minmax(98px, 0.9fr) minmax(30px, 2fr) minmax(

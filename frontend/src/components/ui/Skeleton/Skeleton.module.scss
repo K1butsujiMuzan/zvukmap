@@ -1,0 +1,77 @@
+.bone {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  block-size: 1em;
+  flex: none;
+  overflow: hidden;
+  border-radius: 7px;
+  background-color: color-mix(
+    in srgb,
+    var(--color-border) 52%,
+    var(--color-surface-raised)
+  );
+
+  &::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      105deg,
+      transparent 22%,
+      color-mix(in srgb, var(--color-text) 10%, transparent) 48%,
+      transparent 74%
+    );
+    content: '';
+    transform: translateX(-105%);
+    animation: shimmer 2200ms ease-in-out infinite;
+  }
+
+  &[data-shape='pill'] {
+    border-radius: 999px;
+  }
+
+  &[data-shape='circle'] {
+    border-radius: 50%;
+  }
+}
+
+.rows {
+  display: grid;
+  gap: 8px;
+}
+
+.map {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mapTiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  inline-size: min(72%, 820px);
+  gap: 7px;
+  opacity: 0.38;
+
+  > span {
+    block-size: auto;
+    aspect-ratio: 1.65;
+    border-radius: 3px;
+  }
+}
+
+@keyframes shimmer {
+  to {
+    transform: translateX(105%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bone::after {
+    display: none;
+  }
+}

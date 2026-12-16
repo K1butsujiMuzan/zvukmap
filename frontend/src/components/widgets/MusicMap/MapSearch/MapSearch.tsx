@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { SkeletonRows, SkeletonStatus } from '@/components/ui/Skeleton/Skeleton'
 import type { KeyboardEvent, RefObject } from 'react'
 
 import { CatalogFilter } from '@/components/ui/CatalogFilter/CatalogFilter'
@@ -300,9 +301,9 @@ export function MapSearch({
                     </button>
                   </div>
                 ) : !index ? (
-                  <p className={styles.status} role="status">
-                    Загружаем данные поиска…
-                  </p>
+                  <SkeletonStatus label="Загружаем данные поиска…">
+                    <SkeletonRows count={5} height={46} />
+                  </SkeletonStatus>
                 ) : normalizedQuery && !sections.length ? (
                   <p className={styles.status} role="status">
                     Ничего не найдено.

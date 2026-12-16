@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 
+import { Skeleton, SkeletonStatus } from '@/components/ui/Skeleton/Skeleton'
 import { formatCount } from '@/utils/catalog-metrics'
 
 import { rankCatalogCities } from '../data/catalog-geography'
@@ -31,6 +32,19 @@ export function CatalogStats({
         </div>
       ))}
     </dl>
+  )
+}
+
+export function CatalogStatsSkeleton() {
+  return (
+    <SkeletonStatus className={styles.stats} label="Загружаем статистику…">
+      {[0, 1, 2, 3].map((item) => (
+        <div key={item} aria-hidden="true">
+          <Skeleton width="76%" height={13} />
+          <Skeleton width="46%" height={23} />
+        </div>
+      ))}
+    </SkeletonStatus>
   )
 }
 

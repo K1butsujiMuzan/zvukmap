@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 
+import { SkeletonRows, SkeletonStatus } from '@/components/ui/Skeleton/Skeleton'
 import { useCatalogResource } from '@/hooks/useCatalogResource'
 import { getRegionCities } from '@/services/music-catalog/live-catalog-client'
 import type { MapPlace } from '@/shared/types/map-place'
@@ -35,9 +36,9 @@ export function RegionOverview({
         Города региона{data && ` · ${formatCount(data.childrenCount)}`}
       </h2>
       {result.status === 'loading' && (
-        <p className={mapStyles.empty} role="status">
-          Загружаем города…
-        </p>
+        <SkeletonStatus label="Загружаем города…">
+          <SkeletonRows count={cityPageSize} height={39} />
+        </SkeletonStatus>
       )}
       {result.status === 'error' && (
         <div className={mapStyles.empty} role="status">

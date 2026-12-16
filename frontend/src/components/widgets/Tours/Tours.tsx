@@ -14,7 +14,7 @@ export function Tours() {
   return (
     <Suspense
       fallback={
-        <TourFrame>
+        <TourFrame mapPending>
           <TourPending />
         </TourFrame>
       }

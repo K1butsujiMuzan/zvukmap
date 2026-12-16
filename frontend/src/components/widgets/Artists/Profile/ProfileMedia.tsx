@@ -2,6 +2,11 @@ import Link from 'next/link'
 import { useState, type ReactNode } from 'react'
 
 import { Select } from '@/components/ui/Select/Select'
+import {
+  Skeleton,
+  SkeletonRows,
+  SkeletonStatus,
+} from '@/components/ui/Skeleton/Skeleton'
 import type { MusicRelease, MusicTrack } from '@/shared/types/music-catalog'
 import { formatTrackDuration } from '@/utils/catalog-metrics'
 import { normalizeSearch } from '@/utils/normalize-search'
@@ -22,15 +27,41 @@ export function MediaPaging({
   loading,
   hasError,
   loadMore,
+  kind,
 }: {
   page?: { nextCursor: string | null }
   loading: boolean
   hasError: boolean
   loadMore: () => void
+  kind: 'tracks' | 'releases'
 }) {
   if (!page?.nextCursor && !loading && !hasError) return null
   return (
     <>
+      {loading && (
+        <SkeletonStatus
+          label={
+            kind === 'tracks' ? 'Загружаем композиции…' : 'Загружаем релизы…'
+          }
+        >
+          {kind === 'tracks' ? (
+            <SkeletonRows height={42} />
+          ) : (
+            <div className={styles.releaseGrid}>
+              {[0, 1, 2].map((item) => (
+                <div
+                  key={item}
+                  className={styles.releaseCard}
+                  aria-hidden="true"
+                >
+                  <Skeleton className={styles.albumCover} height="auto" />
+                  <SkeletonRows count={2} height={16} />
+                </div>
+              ))}
+            </div>
+          )}
+        </SkeletonStatus>
+      )}
       {hasError && (
         <p className={styles.muted} role="status">
           {page
@@ -44,7 +75,7 @@ export function MediaPaging({
         disabled={loading}
         onClick={loadMore}
       >
-        {loading ? 'Загружаем…' : hasError ? 'Повторить' : 'Показать ещё'}
+        {hasError ? 'Повторить' : 'Показать ещё'}
       </button>
     </>
   )

@@ -176,17 +176,6 @@ html:has(.planner) {
 .skeleton {
   display: grid;
   gap: 10px;
-
-  span {
-    block-size: 34px;
-    border: 1px solid var(--color-border);
-    border-radius: 9px;
-    background: var(--color-surface-raised);
-  }
-
-  span:last-child {
-    block-size: 100px;
-  }
 }
 
 .loadError {

@@ -1,6 +1,12 @@
 import type { KeyboardEventHandler, ReactNode, Ref } from 'react'
 
 import { SiteHeader } from '@/components/layouts/SiteHeader/SiteHeader'
+import {
+  Skeleton,
+  SkeletonMap,
+  SkeletonRows,
+  SkeletonStatus,
+} from '@/components/ui/Skeleton/Skeleton'
 import { formatCount } from '@/utils/catalog-metrics'
 
 import { MapIcon } from '../MusicMap/MapIcon'
@@ -11,6 +17,7 @@ import styles from './Tours.module.scss'
 export function TourFrame({
   children,
   map,
+  mapPending,
   mapOnly,
   onKeyDown,
   stageRef,
@@ -18,6 +25,7 @@ export function TourFrame({
 }: {
   children: ReactNode
   map?: ReactNode
+  mapPending?: boolean
   mapOnly?: boolean
   onKeyDown?: KeyboardEventHandler<HTMLElement>
   stageRef?: Ref<HTMLDivElement>
@@ -36,7 +44,7 @@ export function TourFrame({
             <SectionSidebar current="tours" />
           </div>
         )}
-        {map}
+        {mapPending ? <SkeletonMap /> : map}
         {!mapOnly && stopCount !== undefined && (
           <div className={styles.mapFooter}>
             <details className={styles.legend}>
@@ -80,15 +88,18 @@ export function TourPending({ onRetry }: { onRetry?: () => void }) {
   }
 
   return (
-    <>
-      <p className={styles.muted} role="status">
-        Загружаем карту и города…
-      </p>
-      <div className={styles.skeleton} aria-hidden="true">
-        <span />
-        <span />
-        <span />
+    <SkeletonStatus
+      className={styles.skeleton}
+      label="Загружаем города и конструктор маршрута…"
+    >
+      <div className={styles.tabs}>
+        <Skeleton height={34} />
+        <Skeleton height={34} />
       </div>
-    </>
+      <Skeleton height={40} />
+      <Skeleton width="54%" height={19} />
+      <SkeletonRows count={2} height={47} />
+      <Skeleton height={41} />
+    </SkeletonStatus>
   )
 }
