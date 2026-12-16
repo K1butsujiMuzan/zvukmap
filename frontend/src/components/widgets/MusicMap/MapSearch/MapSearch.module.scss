@@ -3,9 +3,15 @@
   position: absolute;
   z-index: 2;
   inset-block: var(--sidebar-block-start)
-    calc(max(16px, env(safe-area-inset-bottom)) + var(--map-tool-bottom-gap));
+    calc(
+      max(16px, env(safe-area-inset-bottom)) + var(--map-tool-bottom-gap) +
+        var(--map-panel-block-offset, 0px)
+    );
   inset-inline: max(var(--layout-gutter), env(safe-area-inset-left))
-    max(16px, env(safe-area-inset-right));
+    calc(
+      max(16px, env(safe-area-inset-right)) +
+        var(--map-panel-inline-offset, 0px)
+    );
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -268,7 +274,10 @@
 @media (width <= 680px) {
   .search {
     inset-block-end: min(
-      calc(max(16px, env(safe-area-inset-bottom)) + var(--map-tool-bottom-gap)),
+      calc(
+        max(16px, env(safe-area-inset-bottom)) + var(--map-tool-bottom-gap) +
+          var(--map-panel-block-offset, 0px)
+      ),
       max(0px, calc(100% - var(--sidebar-block-start) - 48px))
     );
     inset-inline-end: max(var(--layout-gutter), env(safe-area-inset-right));
@@ -277,7 +286,15 @@
 
   .panel {
     flex: 0 1 auto;
-    inline-size: min(320px, 100%);
+    inline-size: min(
+      320px,
+      calc(
+        100% - var(--map-panel-inline-offset, 0px) - var(
+            --map-search-controls-clearance,
+            0px
+          )
+      )
+    );
     min-block-size: 0;
     overflow: auto;
   }
