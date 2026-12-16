@@ -61,6 +61,7 @@
   gap: 7px;
   min-block-size: 40px;
   padding-inline: 16px;
+  border: 0;
   border-radius: 999px;
   color: var(--color-dark);
   background: var(--color-cyan);
@@ -69,8 +70,12 @@
   text-decoration: none;
   transition-property: background-color;
 
-  &:hover {
+  &:hover:not(:disabled) {
     background: var(--color-light-cyan);
+  }
+
+  &:disabled {
+    opacity: 0.7;
   }
 
   &:focus-visible {
@@ -85,6 +90,24 @@
     stroke-width: 1.7px;
     stroke-linecap: round;
   }
+}
+
+.account {
+  position: relative;
+}
+
+.accountError {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  inline-size: min(230px, 85vw);
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  font-size: 12px;
 }
 
 @media (width <= 460px) {

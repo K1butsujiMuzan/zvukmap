@@ -243,8 +243,14 @@
   text-transform: uppercase;
   transition-property: background-color;
 
-  &:hover {
+  &:hover:enabled,
+  &:any-link:hover {
     background: var(--color-light-cyan);
+  }
+
+  &:disabled {
+    opacity: 0.65;
+    cursor: wait;
   }
 }
 

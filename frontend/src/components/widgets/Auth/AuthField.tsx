@@ -9,13 +9,15 @@ export function AuthField({
   autoComplete,
   hint,
   error,
+  maxLength,
 }: {
   id: string
   label: string
-  type: 'email' | 'password'
-  autoComplete: 'email' | 'current-password' | 'new-password'
+  type: 'email' | 'password' | 'text'
+  autoComplete: 'email' | 'current-password' | 'new-password' | 'name'
   hint?: string
   error?: string
+  maxLength?: number
 }) {
   const [revealed, setRevealed] = useState(false)
   const password = type === 'password'
@@ -27,10 +29,17 @@ export function AuthField({
         <input
           id={id}
           type={revealed ? 'text' : type}
-          placeholder={password ? '••••••••' : 'name@example.com'}
+          placeholder={
+            password
+              ? '••••••••'
+              : type === 'email'
+                ? 'name@example.com'
+                : 'Ваше имя'
+          }
           autoComplete={autoComplete}
-          autoCapitalize="none"
+          autoCapitalize={type === 'text' ? 'words' : 'none'}
           spellCheck={false}
+          maxLength={maxLength}
           aria-invalid={Boolean(error)}
           aria-describedby={
             error ? `${id}-error` : hint ? `${id}-hint` : undefined
