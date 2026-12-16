@@ -56,7 +56,20 @@ const cityNames = new Map([
   ['ES/Мадрид/Madrid', 'Мадрид'],
   ['DE/DE-BE/Berlin', 'Берлин'],
 ]);
-export async function loadMatcher(tx: Tx, index: Map<string, AreaNode>) {
+export type VerifiedArea = {
+  mbid: string;
+  kind: string;
+  mapId: string;
+  country: string;
+  regionMapId: string | null;
+  geo: string;
+  iso: string;
+};
+export async function loadMatcher(
+  tx: Tx,
+  index: Map<string, AreaNode>,
+  verified: VerifiedArea[] = [],
+) {
   const places = await tx.geoArea.findMany({
     select: {
       id: true,
@@ -81,7 +94,7 @@ export async function loadMatcher(tx: Tx, index: Map<string, AreaNode>) {
       areaId: true,
     },
   });
-  return new Matcher(index, places, aliases, ids);
+  return new Matcher(index, places, aliases, ids, verified);
 }
 export class Matcher {
   private byId = new Map<number, Place>();
@@ -89,6 +102,8 @@ export class Matcher {
   private iso = new Map<string, Place>();
   private ids = new Map<string, Place>();
   private cache = new Map<string, Match>();
+  private verified = new Map<string, Place>();
+  private original?: Matcher;
   constructor(
     private index: Map<string, AreaNode>,
     places: Place[],
@@ -99,6 +114,7 @@ export class Matcher {
       externalId: string;
       areaId: number;
     }[] = [],
+    verified: VerifiedArea[] = [],
   ) {
     for (const p of places) {
       this.byId.set(p.id, p);
@@ -119,6 +135,45 @@ export class Matcher {
           this.byId.get(x.areaId)!,
         );
     }
+    if (verified.length) {
+      // A verified parent must not enable an unreviewed name-only child match.
+      this.original = new Matcher(index, places, aliases, ids);
+      const byMap = new Map(places.map((p) => [p.kind + '/' + p.mapId, p]));
+      for (const row of verified) {
+        const p = byMap.get(row.kind + '/' + row.mapId);
+        const region = p?.regionId ? this.byId.get(p.regionId) : undefined;
+        const admin = region ?? p;
+        const known = this.ids.get(row.mbid);
+        const external = this.ids.get('geonames:' + row.geo);
+        const node = index.get(row.mbid);
+        const previous = this.original.resolve(row.mbid);
+        if (
+          !p ||
+          !node ||
+          previous.reason === 'CONFLICT' ||
+          previous.reason === 'AMBIGUOUS' ||
+          previous.reason === 'CYCLE' ||
+          (previous.place &&
+            ![p.id, p.regionId, p.countryId].includes(previous.place.id)) ||
+          node.subdivisions.some((code) => code !== row.iso) ||
+          !node.external.includes('geonames:' + row.geo) ||
+          (node.type === 'City'
+            ? 'CITY'
+            : node.type === 'Subdivision'
+              ? 'REGION'
+              : '') !== row.kind ||
+          this.countryOf(p)?.isoAlpha2 !== row.country ||
+          (region?.mapId ?? null) !== row.regionMapId ||
+          (admin?.iso3166_2 && admin.iso3166_2 !== row.iso) ||
+          (this.iso.has(row.iso) && this.iso.get(row.iso) !== admin) ||
+          (known && known !== p) ||
+          (external && external !== p) ||
+          this.verified.has(row.mbid)
+        )
+          throw Error('REFERENCE_CONFLICT:' + row.mbid);
+        this.verified.set(row.mbid, p);
+      }
+    }
   }
   private addName(name: string, p: Place) {
     const k = key(name);
@@ -136,6 +191,8 @@ export class Matcher {
     return p.countryId === null ? p : this.byId.get(p.countryId);
   }
   resolve(id: string, path = new Set<string>()): Match {
+    if (this.original && !this.verified.has(id))
+      return this.original.resolve(id, path);
     const cached = this.cache.get(id);
     if (cached) return cached;
     if (path.has(id) || path.size >= 64) return { reason: 'CYCLE' };
@@ -183,10 +240,12 @@ export class Matcher {
     const external = node.external
       .map((x) => this.ids.get(x))
       .filter((x) => !!x);
-    const direct = known ?? iso ?? external[0];
+    const verified = this.verified.get(node.id);
+    const direct = known ?? iso ?? external[0] ?? verified;
     if (
       direct &&
       ((kind && direct.kind !== kind) ||
+        (verified && direct !== verified) ||
         (iso && iso !== direct) ||
         external.some((x) => x !== direct))
     )
