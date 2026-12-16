@@ -19,6 +19,12 @@ import {
   PageQuery,
 } from './map.dto.js';
 import { MapService } from './map.service.js';
+import {
+  PassportChildrenQuery,
+  PassportChildrenResponse,
+  PassportQuery,
+  PassportResponse,
+} from './passport.dto.js';
 
 @Controller()
 @ApiTags('Music Map')
@@ -40,6 +46,25 @@ export class MapController {
   @ApiNotFoundResponse({ description: 'Territory not found' })
   children(@Param() area: AreaReference, @Query() query: PageQuery) {
     return this.service.children(area, query);
+  }
+
+  @Get('geography/areas/:kind/:id/passport')
+  @ApiOperation({ summary: 'Get the music passport of a territory' })
+  @ApiOkResponse({ type: PassportResponse })
+  @ApiNotFoundResponse({ description: 'Territory not found' })
+  passport(@Param() area: AreaReference, @Query() query: PassportQuery) {
+    return this.service.passport(area, query);
+  }
+
+  @Get('geography/areas/:kind/:id/passport/children')
+  @ApiOperation({ summary: 'Rank immediate children by known artist count' })
+  @ApiOkResponse({ type: PassportChildrenResponse })
+  @ApiNotFoundResponse({ description: 'Territory not found' })
+  passportChildren(
+    @Param() area: AreaReference,
+    @Query() query: PassportChildrenQuery,
+  ) {
+    return this.service.passportChildren(area, query);
   }
 
   @Get('map/artist-counts')

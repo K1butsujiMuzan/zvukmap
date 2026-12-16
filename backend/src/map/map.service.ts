@@ -4,6 +4,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AnalyticsService } from '../analytics/analytics.module.js';
+import {
+  passportChildRanks,
+  passportGenreLimit,
+  passportStats,
+} from '../analytics/territory-passport.js';
+import type { PassportStatsRow } from '../analytics/territory-passport.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
@@ -20,6 +26,13 @@ import type {
   PageQuery,
 } from './map.dto.js';
 import { pagination, positiveInt32 } from './pagination.js';
+import { passportChildrenDefaultLimit } from './passport.dto.js';
+import type {
+  PassportChildrenQuery,
+  PassportChildrenResponse,
+  PassportQuery,
+  PassportResponse,
+} from './passport.dto.js';
 
 const areaSelect = {
   id: true,
@@ -33,6 +46,16 @@ const areaSelect = {
 } satisfies Prisma.GeoAreaSelect;
 
 type Area = Prisma.GeoAreaGetPayload<{ select: typeof areaSelect }>;
+
+function areaKey(kind: AreaKind, mapId: string) {
+  return { kind_mapId: { kind: kind.toUpperCase(), mapId } };
+}
+
+function childrenOf(kind: 'country' | 'region', areaId: number) {
+  return kind === 'country'
+    ? { countryId: areaId, regionId: null }
+    : { regionId: areaId };
+}
 
 function areaResponse(area: Area): AreaResponse {
   const kind = area.kind.toLowerCase() as AreaKind;
@@ -63,13 +86,29 @@ export class MapService {
     private readonly analytics: AnalyticsService,
   ) {}
 
-  private async areaId(kind: AreaKind, mapId: string): Promise<number> {
-    const area = await this.prisma.geoArea.findUnique({
-      where: { kind_mapId: { kind: kind.toUpperCase(), mapId } },
+  private async areaId(
+    kind: AreaKind,
+    mapId: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<number> {
+    const area = await db.geoArea.findUnique({
+      where: areaKey(kind, mapId),
       select: { id: true },
     });
     if (!area) throw new NotFoundException('Territory not found');
     return area.id;
+  }
+
+  private async validateGenres(
+    genreIds: string[],
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    if (!genreIds.length) return;
+    const knownGenres = await db.genre.count({
+      where: { code: { in: genreIds } },
+    });
+    if (knownGenres !== genreIds.length)
+      throw new BadRequestException('Unknown genre ID');
   }
 
   private async areaPage(
@@ -107,11 +146,126 @@ export class MapService {
       pagination(query, ...scope);
       return { items: [], nextCursor: null };
     }
-    const where =
-      kind === 'country'
-        ? { countryId: areaId, regionId: null }
-        : { regionId: areaId };
-    return this.areaPage(query, where, ...scope);
+    return this.areaPage(query, childrenOf(kind, areaId), ...scope);
+  }
+
+  passport(
+    { kind, id }: AreaReference,
+    { sourceCode, platform, metricCode }: PassportQuery,
+  ): Promise<PassportResponse> {
+    const metric =
+      sourceCode && platform && metricCode
+        ? { sourceCode, platform, metricCode }
+        : undefined;
+    return this.prisma.$transaction(
+      async (tx) => {
+        const area = await tx.geoArea.findUnique({
+          where: areaKey(kind, id),
+          select: areaSelect,
+        });
+        if (!area) throw new NotFoundException('Territory not found');
+
+        const rows = await tx.$queryRaw<PassportStatsRow[]>(
+          passportStats(area.id, metric),
+        );
+        const summary = rows[0];
+        const artistCount = Number(summary.artistCount) || null;
+        const taggedArtistCount = Number(summary.taggedArtistCount);
+        const popularArtists = rows.flatMap((row) =>
+          row.popularId === null
+            ? []
+            : [
+                {
+                  id: String(row.popularId),
+                  name: row.popularName,
+                  kind: row.popularKind,
+                  value: row.popularValue.toString(),
+                  measuredAt: row.measuredAt?.toISOString() ?? null,
+                  observedAt: row.observedAt.toISOString(),
+                },
+              ],
+        );
+
+        return {
+          area: areaResponse(area),
+          artistCount,
+          artistTypes:
+            artistCount === null
+              ? null
+              : {
+                  group: Number(summary.groupCount),
+                  person: Number(summary.personCount),
+                  unknown: Number(summary.unknownCount),
+                },
+          genres:
+            artistCount === null
+              ? null
+              : {
+                  taggedArtistCount,
+                  coverageRatio: taggedArtistCount / artistCount,
+                  items: summary.genres.slice(0, passportGenreLimit),
+                  hasMore: summary.genres.length > passportGenreLimit,
+                },
+          popularArtists:
+            metric && popularArtists.length
+              ? { metric, items: popularArtists }
+              : null,
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  passportChildren(
+    { kind, id }: AreaReference,
+    query: PassportChildrenQuery,
+  ): Promise<PassportChildrenResponse> {
+    const limit = Number(query.limit ?? passportChildrenDefaultLimit);
+    const genreIds = [...new Set(query.genreIds)];
+    return this.prisma.$transaction(
+      async (tx) => {
+        const areaId = await this.areaId(kind, id, tx);
+        await this.validateGenres(genreIds, tx);
+        const empty = { childrenCount: 0, items: [], hasMore: false };
+        if (kind === 'city') return empty;
+
+        const children = await tx.geoArea.findMany({
+          where: childrenOf(kind, areaId),
+          select: { id: true },
+        });
+        if (!children.length) return empty;
+
+        const ranks = await tx.$queryRaw<
+          { id: number; count: bigint | null }[]
+        >(
+          passportChildRanks(
+            children.map((child) => child.id),
+            genreIds,
+            limit,
+          ),
+        );
+        const top = ranks.slice(0, limit);
+        const areas = await tx.geoArea.findMany({
+          where: { id: { in: top.map((child) => child.id) } },
+          select: areaSelect,
+        });
+        const byId = new Map(areas.map((area) => [area.id, area]));
+        return {
+          childrenCount: children.length,
+          items: top.map(({ id, count }) => {
+            const area = byId.get(id);
+            if (!area)
+              throw new Error('Ranked territory is missing from the snapshot');
+            return {
+              area: areaResponse(area),
+              artistCount: count === null ? null : Number(count),
+            };
+          }),
+          hasMore: ranks.length > limit,
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
   }
 
   async counts(query: CountsQuery): Promise<CountsResponse> {
@@ -142,13 +296,7 @@ export class MapService {
         );
       }
     }
-    if (genreIds.length) {
-      const knownGenres = await this.prisma.genre.count({
-        where: { code: { in: genreIds } },
-      });
-      if (knownGenres !== genreIds.length)
-        throw new BadRequestException('Unknown genre ID');
-    }
+    await this.validateGenres(genreIds);
 
     const rows = await this.prisma.geoArea.findMany({
       where,

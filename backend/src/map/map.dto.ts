@@ -25,7 +25,7 @@ export const linkKinds = [
 ] as const;
 export type LinkKind = (typeof linkKinds)[number];
 
-const identifier = /^(?=.*\S)\P{Cc}+$/u;
+export const identifier = /^(?=.*\S)\P{Cc}+$/u;
 
 export class PageQuery {
   @ApiPropertyOptional({

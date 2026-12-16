@@ -66,7 +66,20 @@ export function territoryArtistPairs(
 export function territoryArtistCounts(
   targetIds: readonly number[],
   filters: TerritoryArtistFilters,
+  options?: { scopeFirst?: boolean },
 ): Prisma.Sql {
+  const { genreIds, ...scopeFilters } = filters;
+  if (options?.scopeFirst && genreIds?.length) {
+    return Prisma.sql`
+      WITH scoped_pairs AS MATERIALIZED (
+        ${territoryArtistPairs(targetIds, scopeFilters)}
+      )
+      SELECT area_id AS "areaId", count(*) AS count
+      FROM scoped_pairs pairs
+      WHERE ${artistMatchesGenres(Prisma.sql`pairs.artist_id`, genreIds)}
+      GROUP BY area_id
+    `;
+  }
   return Prisma.sql`
     SELECT area_id AS "areaId", count(*) AS count
     FROM (${territoryArtistPairs(targetIds, filters)}) pairs

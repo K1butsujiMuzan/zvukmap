@@ -554,6 +554,197 @@ describe('HTTP and authentication (e2e)', () => {
       ]);
     });
 
+    it('serves passports at all levels with the same unique counts as the map', async () => {
+      const base = '/api/geography/areas';
+      for (const [kind, id, typeCounts] of [
+        ['country', countryCode, { group: 1, person: 1, unknown: 1 }],
+        ['region', regionId, { group: 1, person: 1, unknown: 0 }],
+        ['city', cityId, { group: 1, person: 1, unknown: 0 }],
+        ['city', directId, { group: 1, person: 0, unknown: 1 }],
+        ['city', emptyId, null],
+      ] as const) {
+        const scope =
+          kind === 'country'
+            ? {}
+            : {
+                parentKind: 'country',
+                parentId: countryCode,
+              };
+        const map = await request(server)
+          .get('/api/map/artist-counts')
+          .query({ kind, limit: 1000, ...scope })
+          .expect(200);
+        const item = (
+          map.body.items as { id: string; count: number | null }[]
+        ).find((area) => area.id === id);
+        expect(item).toBeDefined();
+        const passport = await request(server)
+          .get(`${base}/${kind}/${id}/passport`)
+          .expect(200);
+        expect(passport.body).toMatchObject({
+          area: { kind, id, countryCode },
+          artistCount: item?.count,
+          artistTypes: typeCounts,
+          popularArtists: null,
+        });
+        if (typeCounts) {
+          expect(item?.count).toBe(
+            typeCounts.group + typeCounts.person + typeCounts.unknown,
+          );
+        } else {
+          expect(passport.body.genres).toBeNull();
+        }
+      }
+
+      const country = await request(server)
+        .get(`${base}/country/${countryCode}/passport`)
+        .expect(200);
+      expect(country.body.genres).toEqual({
+        taggedArtistCount: 3,
+        coverageRatio: 1,
+        items: [
+          { id: jazz, name: 'Jazz', artistCount: 2 },
+          { id: rock, name: 'Rock', artistCount: 2 },
+        ],
+        hasMore: false,
+      });
+    });
+
+    it('ranks measured artists for just one explicit metric, including a confirmed zero', async () => {
+      const url = `/api/geography/areas/country/${countryCode}/passport`;
+      const metric = { sourceCode, platform: 'test', metricCode: 'listeners' };
+      const passport = await request(server).get(url).query(metric).expect(200);
+      expect(passport.body.popularArtists).toEqual({
+        metric,
+        items: [
+          {
+            id: String(group),
+            name: 'Band',
+            kind: 'GROUP',
+            value: '999999999999999999.000001',
+            measuredAt: null,
+            observedAt: expect.any(String),
+          },
+          {
+            id: String(solo),
+            name: 'Person',
+            kind: 'PERSON',
+            value: '999999999999999999.000001',
+            measuredAt: null,
+            observedAt: expect.any(String),
+          },
+          {
+            id: String(unclassified),
+            name: 'Unclassified',
+            kind: null,
+            value: '0',
+            measuredAt: null,
+            observedAt: expect.any(String),
+          },
+        ],
+      });
+      for (const platform of ['other', 'without-observations']) {
+        const result = await request(server)
+          .get(url)
+          .query({ ...metric, platform })
+          .expect(200);
+        expect(result.body).toMatchObject({
+          artistCount: 3,
+          popularArtists: null,
+        });
+      }
+    });
+
+    it('ranks only immediate children, filters before ranking, and caps the response', async () => {
+      const path = '/api/geography/areas';
+      const country = `${path}/country/${countryCode}/passport/children`;
+      const region = `${path}/region/${regionId}/passport/children`;
+      const base = await request(server).get(country).expect(200);
+      expect(base.body).toEqual({
+        childrenCount: 3,
+        items: [
+          {
+            area: expect.objectContaining({ kind: 'region', id: regionId }),
+            artistCount: 2,
+          },
+          {
+            area: expect.objectContaining({ kind: 'city', id: directId }),
+            artistCount: 2,
+          },
+          {
+            area: expect.objectContaining({ kind: 'city', id: emptyId }),
+            artistCount: null,
+          },
+        ],
+        hasMore: false,
+      });
+      const filtered = await request(server)
+        .get(country)
+        .query({ genreIds: [rock, rock], limit: 1 })
+        .expect(200);
+      expect(filtered.body).toEqual({
+        childrenCount: 3,
+        items: [
+          { area: expect.objectContaining({ id: directId }), artistCount: 2 },
+        ],
+        hasMore: true,
+      });
+      const regionCities = await request(server)
+        .get(region)
+        .query({ genreIds: [rock, jazz] })
+        .expect(200);
+      expect(regionCities.body).toEqual({
+        childrenCount: 1,
+        items: [
+          { area: expect.objectContaining({ id: cityId }), artistCount: 2 },
+        ],
+        hasMore: false,
+      });
+      await request(server)
+        .get(`${path}/city/${cityId}/passport/children`)
+        .expect(200, { childrenCount: 0, items: [], hasMore: false });
+    });
+
+    it('validates passport and child rank parameters', async () => {
+      const base = '/api/geography/areas';
+      const url = `${base}/country/${countryCode}/passport`;
+      await request(server).get(url).query({ sourceCode }).expect(400);
+      await request(server)
+        .get(url)
+        .query({
+          sourceCode,
+          platform: ['one', 'two'],
+          metricCode: 'listeners',
+        })
+        .expect(400);
+      await request(server).get(url).query({ unexpected: 'value' }).expect(400);
+      await request(server)
+        .get(`${base}/district/${countryCode}/passport`)
+        .expect(400);
+      await request(server)
+        .get(`${base}/city/${regionId}/passport`)
+        .expect(404);
+      await request(server)
+        .get(`${base}/region/missing/passport/children`)
+        .expect(404);
+      await request(server)
+        .get(`${url}/children`)
+        .query({ limit: 51 })
+        .expect(400);
+      await request(server)
+        .get(`${url}/children`)
+        .query({ limit: 0 })
+        .expect(400);
+      await request(server)
+        .get(`${url}/children`)
+        .query({ genreIds: 'missing' })
+        .expect(400);
+      await request(server)
+        .get(`${url}/children`)
+        .query({ genreIds: Array.from({ length: 21 }, () => rock) })
+        .expect(400);
+    });
+
     it('passes only returned territories to aggregation', async () => {
       if (!app || !prisma) throw new Error('Expected the app database');
       const { id } = await prisma.geoArea.findUniqueOrThrow({
@@ -649,6 +840,14 @@ describe('HTTP and authentication (e2e)', () => {
           kind: 'city',
           count: 3,
         });
+        const passport = await request(server)
+          .get(`/api/geography/areas/city/${directId}/passport`)
+          .expect(200);
+        expect(passport.body).toMatchObject({
+          artistCount: 3,
+          artistTypes: { group: 1, person: 0, unknown: 2 },
+          genres: { taggedArtistCount: 2, coverageRatio: 2 / 3 },
+        });
       } finally {
         await prisma.artistGeo.deleteMany({
           where: { artistId: emptyArtist, sourceCode, evidenceKey: 'live' },
@@ -694,6 +893,8 @@ describe('HTTP and authentication (e2e)', () => {
       for (const path of [
         '/api/geography/areas',
         '/api/geography/areas/{kind}/{id}/children',
+        '/api/geography/areas/{kind}/{id}/passport',
+        '/api/geography/areas/{kind}/{id}/passport/children',
         url,
         '/api/artists/{artistId}/geography',
         '/api/genres',
@@ -703,6 +904,113 @@ describe('HTTP and authentication (e2e)', () => {
         ).toBeDefined();
         expect(docs.body.paths[path].get.security).toBeUndefined();
       }
+    });
+
+    it('reports observed zero genre coverage and limits the genre and popularity lists', async () => {
+      if (!prisma) throw new Error('Expected the app database');
+      const { id: areaId } = await prisma.geoArea.findUniqueOrThrow({
+        where: { kind_mapId: { kind: 'CITY', mapId: emptyId } },
+        select: { id: true },
+      });
+      const observedAt = new Date();
+      const base = { sourceCode, observedAt };
+      const link = {
+        ...base,
+        areaId,
+        kind: 'ASSOCIATED_AREA',
+        evidenceRef: 'test',
+        evidenceKey: 'passport-limits',
+      };
+      const url = `/api/geography/areas/city/${emptyId}/passport`;
+
+      await prisma.artistGeo.create({
+        data: { ...link, artistId: emptyArtist },
+      });
+      const untagged = await request(server).get(url).expect(200);
+      expect(untagged.body).toMatchObject({
+        artistCount: 1,
+        artistTypes: { group: 0, person: 0, unknown: 1 },
+        genres: {
+          taggedArtistCount: 0,
+          coverageRatio: 0,
+          items: [],
+          hasMore: false,
+        },
+      });
+
+      const metric = { sourceCode, platform: 'test', metricCode: 'limits' };
+      await prisma.$transaction(async (tx) => {
+        const artists = await tx.artist.createManyAndReturn({
+          data: Array.from({ length: 11 }, (_, i) => ({
+            ...base,
+            name: `Extra ${i}`,
+            nameKey: `extra ${i}`,
+          })),
+          select: { id: true },
+        });
+        await tx.artistGeo.createMany({
+          data: artists.map(({ id }) => ({ ...link, artistId: id })),
+        });
+        await tx.artistPopularity.createMany({
+          data: artists.map(({ id }, index) => ({
+            ...metric,
+            observedAt,
+            measuredAt: observedAt,
+            artistId: id,
+            value: index,
+          })),
+        });
+        const genres = await tx.genre.createManyAndReturn({
+          data: Array.from({ length: 21 }, (_, i) => {
+            const name = `genre-${String(i).padStart(2, '0')}`;
+            return { ...base, code: `${sourceCode}-${name}`, name };
+          }),
+          select: { id: true, name: true },
+        });
+        await tx.genreTerm.createMany({
+          data: genres.map(({ id, name }) => ({
+            ...base,
+            genreId: id,
+            termKey: name,
+            label: name,
+          })),
+        });
+        await tx.artistGenre.createMany({
+          data: genres.map(({ name }) => ({
+            ...base,
+            artistId: emptyArtist,
+            termKey: name,
+          })),
+        });
+      });
+
+      const bounded = await request(server).get(url).query(metric).expect(200);
+      expect(bounded.body).toMatchObject({
+        artistCount: 12,
+        genres: { taggedArtistCount: 1, coverageRatio: 1 / 12, hasMore: true },
+      });
+      expect(bounded.body.genres.items).toHaveLength(20);
+      expect(bounded.body.genres.items[19]).toMatchObject({
+        name: 'genre-19',
+        artistCount: 1,
+      });
+      const ranked = bounded.body.popularArtists.items as {
+        value: string;
+        measuredAt: string;
+      }[];
+      expect(ranked.map(({ value }) => value)).toEqual([
+        '10',
+        '9',
+        '8',
+        '7',
+        '6',
+        '5',
+        '4',
+        '3',
+        '2',
+        '1',
+      ]);
+      expect(ranked[0].measuredAt).toBe(observedAt.toISOString());
     });
   });
 
