@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "observedAt": "2026-12-16T09:06:35Z",
+  "entries": [
+    {
+      "recordingMbid": "7ae6969e-5d79-4bea-aaf5-f11766b6fe34",
+      "artistMbids": ["b6b2bb8d-54a9-491f-9607-7b546023b433"],
+      "platform": "spotify",
+      "kind": "EXTERNAL_LINK",
+      "uri": "https://open.spotify.com/track/0lBO2VOhlNNx879Fjd9XY3",
+      "evidence": [
+        "https://musicbrainz.org/release/c5d7eb65-031d-3ef5-bcb0-ae4736c8ad78",
+        "https://musicbrainz.org/recording/7ae6969e-5d79-4bea-aaf5-f11766b6fe34",
+        "https://open.spotify.com/track/0lBO2VOhlNNx879Fjd9XY3",
+        "https://open.spotify.com/album/0BK1LxNNcaNUtAqTBQAOR8"
+      ],
+      "note": "Прямая streaming-связь вложенной записи MusicBrainz. Карточка Spotify по этому Track ID показывает Velouria, Pixies, Bossanova (1990), 3:40 и поставку 4AD. В дампе студийная запись длится 220293 мс. Проверена карточка для внешнего перехода. Полный трек требует входа и в пилоте не проверялся."
+    }
+  ]
+}

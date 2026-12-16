@@ -547,3 +547,44 @@ release_pid=$!
 ```
 
 При отказе до массового запуска создать каталог logs командой из раздела 6 без запуска географии. Подробности и замеры в [GEOGRAPHY_ENRICHMENT.md](docs/GEOGRAPHY_ENRICHMENT.md).
+
+## TASK-024B. Извлечение ссылок Recording → URL
+
+Из каталога backend соберите CLI. Используйте Node.js 24, `tar.exe` на Windows или `bsdtar` на Linux и `DATABASE_URL` изолированной локальной БД с миграциями, импортированными Recording MBID и прямыми кредитами. Каждому проходу нужен новый каталог вывода с уже существующим родителем.
+
+```powershell
+npm run build
+$extract = @('--recording','data/musicbrainz/dumps/task017b.tar.xz','--release','data/musicbrainz/dumps/mb017c/release.tar.xz','--max-lines','100','--batch','250','--hash-inputs','--dry-run')
+node --env-file-if-exists=.env dist/importer/musicbrainz/playback-extract-main.js @extract --countries RU,BY,KZ --output data/musicbrainz/dumps/task024b-priority
+node --env-file-if-exists=.env dist/importer/musicbrainz/playback-extract-main.js @extract --global --output data/musicbrainz/dumps/task024b-local
+node --env-file-if-exists=.env dist/importer/musicbrainz/playback-extract-main.js @extract --global --approvals data/streaming/task024b-reviewed.json --output data/musicbrainz/dumps/task024b-reviewed-run
+$manifest = 'data/musicbrainz/dumps/task024b-reviewed-run/manifest.json'
+node --env-file-if-exists=.env dist/importer/playback-main.js --file $manifest --dry-run
+node --env-file-if-exists=.env dist/importer/playback-main.js --file $manifest --apply
+node --env-file-if-exists=.env dist/importer/playback-main.js --file $manifest --apply
+```
+
+`--max-lines` считает физические строки каждого входа, в том числе невалидные и oversized. Можно передать один или оба архива. Для готового JSONL укажите `--timestamp` со временем снимка в UTC ISO 8601. `--global` отбирает все совпадения, включая записи без географии. `--countries` принимает один или несколько кодов RU, BY и KZ и включает запись при подтверждённой географии хотя бы одного её прямого кредита. `--hash-inputs` читает полный сжатый файл для SHA-256 отдельно от ограниченного прохода JSONL.
+
+Каталог вывода содержит уникальные `candidates.jsonl`, происхождение всех прошедших вхождений в `provenance.jsonl`, структурно допустимые, но отклонённые при сопоставлении связи в `rejected-claims.jsonl` и итоговый `report.json`. Отсев по стране учитывается в отчёте. `manifest.json` появляется при совпадении кандидатов с явно проверенным списком `--approvals` в формате TASK-021. Редактор сверяет карточку, запись, версию и прямые кредиты. В опубликованный локально пилот входит один `EXTERNAL_LINK` Spotify. Команды writers из примера предназначены для изолированной БД. [Отчёт, ограничения и сопоставление](docs/MUSIC_ENRICHMENT.md#task-024b-потоковый-отбор)
+
+Код выхода извлечения 0 означает завершённый отчёт, 2 — завершённый отчёт с неподошедшими строками ручного ревью, 1 — ошибку или отмену. Для проверки повтора задайте новый каталог вывода и сравните SHA-256 JSONL и манифеста. В локальном API найдите `Velouria` через `GET /api/artists/<id Pixies>/recordings?limit=50` и `GET /api/geography/areas/country/USA/recordings?playback=ANY&limit=50`. Ожидается Spotify `EXTERNAL_LINK` после локального применения и сохранение ранее добавленного варианта записи.
+
+### Будущий ограниченный dry-run на Selectel
+
+Команда предназначена для оператора после отдельного согласования окна. Используйте уже существующие совместимые архивы, проверьте контрольные суммы снимка и свободное место заранее. Для чтения укажите `DATABASE_URL` отдельной учётной записи с доступом на чтение к каталогу. Подставьте фактические пути архивов и существующий каталог на рабочем томе вне томов PostgreSQL и WAL.
+
+```bash
+npm run build
+: "${DATABASE_URL:?укажите URL каталога с доступом на чтение}"
+recording_file=/path/to/recording.tar.xz
+release_file=/path/to/release.tar.xz
+output_root=/path/to/playback-dry-runs
+run_dir=$(mktemp -d "$output_root/task024b.XXXXXX")
+node dist/importer/musicbrainz/playback-extract-main.js \
+  --recording "$recording_file" --release "$release_file" \
+  --max-lines 10000 --batch 250 --countries RU,BY,KZ --dry-run \
+  --output "$run_dir/priority"
+```
+
+Для контрольного глобального прохода повторите команду с `--global` и `--output "$run_dir/global"`. Сравните счётчики, пиковый RSS, размеры SQLite и JSONL, время SQL, свободное место и задержки API. Полный `--all` и любое применение в production требуют отдельного согласования.

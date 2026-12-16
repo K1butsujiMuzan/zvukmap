@@ -19,29 +19,31 @@ export async function snapshot(file: string, signal: AbortSignal) {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(file, { signal }))
     hash.update(chunk as Buffer);
-  let metadata = null;
-  if (file.endsWith('.tar.xz')) {
-    const { stdout } = await promisify(execFile)(
-      tar,
-      [
-        '-xOqf',
-        resolve(file),
-        'TIMESTAMP',
-        'REPLICATION_SEQUENCE',
-        'SCHEMA_SEQUENCE',
-      ],
-      { signal, maxBuffer: 1024 },
-    );
-    const match =
-      /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?\+00)\r?\n(\d+)\r?\n(\d+)$/.exec(
-        stdout.trim(),
-      );
-    if (!match || !Number.isFinite(Date.parse(match[1])))
-      throw new Error('INVALID_METADATA');
-    metadata = { timestamp: match[1], replication: match[2], schema: match[3] };
-  }
+  const metadata = await archiveMetadata(file, signal);
   if (before !== (await identity(file))) throw new Error('INPUT_CHANGED');
   return { before, sha256: hash.digest('hex'), metadata };
+}
+
+export async function archiveMetadata(file: string, signal: AbortSignal) {
+  if (!file.endsWith('.tar.xz')) return null;
+  const { stdout } = await promisify(execFile)(
+    tar,
+    [
+      '-xOqf',
+      resolve(file),
+      'TIMESTAMP',
+      'REPLICATION_SEQUENCE',
+      'SCHEMA_SEQUENCE',
+    ],
+    { signal, maxBuffer: 1024 },
+  );
+  const match =
+    /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?\+00)\r?\n(\d+)\r?\n(\d+)$/.exec(
+      stdout.trim(),
+    );
+  if (!match || !Number.isFinite(Date.parse(match[1])))
+    throw new Error('INVALID_METADATA');
+  return { timestamp: match[1], replication: match[2], schema: match[3] };
 }
 
 async function* bytes(
@@ -97,6 +99,7 @@ async function* bytes(
 
 type Entity = 'artist' | 'area' | 'release-group' | 'recording' | 'release';
 export const releaseLineTooLarge = Symbol('RELEASE_LINE_TOO_LARGE');
+export const recordingLineTooLarge = Symbol('RECORDING_LINE_TOO_LARGE');
 
 async function* readLines<T>(
   file: string,
@@ -159,6 +162,16 @@ export function releaseLines(file: string, signal: AbortSignal) {
     'release',
     32 * 1024 * 1024,
     releaseLineTooLarge,
+  );
+}
+
+export function recordingLines(file: string, signal: AbortSignal) {
+  return readLines<typeof recordingLineTooLarge>(
+    file,
+    signal,
+    'recording',
+    16 * 1024 * 1024,
+    recordingLineTooLarge,
   );
 }
 
