@@ -11,6 +11,9 @@ import type {
 } from '@/shared/types/music-catalog'
 import { filterArtists, hasArtistFilters } from '@/utils/filter-artists'
 
+import { Select } from '../Select/Select'
+import { SkeletonRows, SkeletonStatus } from '../Skeleton/Skeleton'
+
 import styles from './CatalogFilter.module.scss'
 
 export function CatalogFilter({
@@ -45,9 +48,12 @@ export function CatalogFilter({
 
   if (!catalog) {
     return (
-      <p className={styles.status} role="status">
-        Загружаем каталог…
-      </p>
+      <SkeletonStatus
+        className={styles.status}
+        label="Загружаем фильтры каталога…"
+      >
+        <SkeletonRows count={5} />
+      </SkeletonStatus>
     )
   }
 
@@ -174,39 +180,39 @@ function sortOptions(options: Map<string, string>) {
     .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
 }
 
-function FilterSelect<Id extends string>({
+export function FilterSelect<Id extends string>({
   label,
   all,
   options,
   value,
   onChange,
+  disabled,
+  loading,
 }: {
   label: string
   all: string
   options: readonly { id: Id; name: string }[]
   value?: Id
   onChange: (value?: Id) => void
+  disabled?: boolean
+  loading?: boolean
 }) {
+  const missingValue =
+    value !== undefined && !options.some(({ id }) => id === value)
+
   return (
-    <label className={styles.filterSelect}>
-      {label}
-      <select
-        value={value ?? ''}
-        onChange={(event) => {
-          const value = event.currentTarget.value
-          onChange(options.find(({ id }) => id === value)?.id)
-        }}
-      >
-        <option value="">{all}</option>
-        {value && !options.some(({ id }) => id === value) && (
-          <option value={value}>{value}</option>
-        )}
-        {options.map(({ id, name }) => (
-          <option value={id} key={id}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select
+      label={label}
+      showLabel
+      value={value}
+      disabled={disabled}
+      loading={loading}
+      options={[
+        { id: undefined, name: all },
+        ...(missingValue ? [{ id: value, name: value }] : []),
+        ...options,
+      ]}
+      onChange={onChange}
+    />
   )
 }

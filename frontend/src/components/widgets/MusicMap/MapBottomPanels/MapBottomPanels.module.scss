@@ -1,9 +1,15 @@
 .bottom {
+  --map-controls-gap: 54px;
   position: absolute;
   z-index: 3;
-  inset-block-end: max(16px, env(safe-area-inset-bottom));
+  inset-block-end: calc(
+    max(16px, env(safe-area-inset-bottom)) + var(--map-panel-block-offset, 0px)
+  );
   inset-inline: max(16px, env(safe-area-inset-left))
-    calc(max(16px, env(safe-area-inset-right)) + 54px);
+    calc(
+      max(16px, env(safe-area-inset-right)) + var(--map-controls-gap) +
+        var(--map-panel-inline-offset, 0px)
+    );
   display: flex;
   align-items: flex-end;
   gap: 8px;
@@ -14,8 +20,11 @@
   }
 
   @media (height <= 480px) {
-    inset-block-end: calc(max(16px, env(safe-area-inset-bottom)) + 52px);
-    inset-inline-end: max(16px, env(safe-area-inset-right));
+    --map-controls-gap: 0px;
+    inset-block-end: calc(
+      max(16px, env(safe-area-inset-bottom)) + 52px +
+        var(--map-panel-block-offset, 0px)
+    );
   }
 }
 

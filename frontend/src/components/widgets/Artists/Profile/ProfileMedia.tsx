@@ -1,91 +1,137 @@
 import Link from 'next/link'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
-import type {
-  ArtistProfile,
-  MusicRelease,
-  MusicTrack,
-} from '@/shared/types/music-catalog'
+import { Select } from '@/components/ui/Select/Select'
+import {
+  Skeleton,
+  SkeletonRows,
+  SkeletonStatus,
+} from '@/components/ui/Skeleton/Skeleton'
+import type { MusicRelease, MusicTrack } from '@/shared/types/music-catalog'
+import { formatTrackDuration } from '@/utils/catalog-metrics'
 import { normalizeSearch } from '@/utils/normalize-search'
 
 import { ArtistArtwork } from '../ArtistArtwork'
 import styles from './ArtistProfile.module.scss'
 
-const releaseKinds = { album: 'Альбом', single: 'Сингл', ep: 'Мини-альбом' }
-const dateOrder = (a: MusicRelease, b: MusicRelease) => b.year - a.year
+const releaseKinds = {
+  album: 'Альбом',
+  single: 'Сингл',
+  ep: 'Мини-альбом',
+  other: 'Релиз',
+}
 type TrackAction = { onPlay: (track: MusicTrack) => void }
 
+export function MediaPaging({
+  page,
+  loading,
+  hasError,
+  loadMore,
+  kind,
+}: {
+  page?: { nextCursor: string | null }
+  loading: boolean
+  hasError: boolean
+  loadMore: () => void
+  kind: 'tracks' | 'releases'
+}) {
+  if (!page?.nextCursor && !loading && !hasError) return null
+  return (
+    <>
+      {loading && (
+        <SkeletonStatus
+          label={
+            kind === 'tracks' ? 'Загружаем композиции…' : 'Загружаем релизы…'
+          }
+        >
+          {kind === 'tracks' ? (
+            <SkeletonRows height={42} />
+          ) : (
+            <div className={styles.releaseGrid}>
+              {[0, 1, 2].map((item) => (
+                <div
+                  key={item}
+                  className={styles.releaseCard}
+                  aria-hidden="true"
+                >
+                  <Skeleton className={styles.albumCover} height="auto" />
+                  <SkeletonRows count={2} height={16} />
+                </div>
+              ))}
+            </div>
+          )}
+        </SkeletonStatus>
+      )}
+      {hasError && (
+        <p className={styles.muted} role="status">
+          {page
+            ? 'Не удалось загрузить следующую страницу.'
+            : 'Не удалось загрузить данные.'}
+        </p>
+      )}
+      <button
+        type="button"
+        className={`${styles.secondary} ${styles.more}`}
+        disabled={loading}
+        onClick={loadMore}
+      >
+        {hasError ? 'Повторить' : 'Показать ещё'}
+      </button>
+    </>
+  )
+}
+
 export function ProfileOverview({
-  profile,
+  tracks,
+  releases,
   tracksUrl,
   albumsUrl,
   releaseUrl,
   onPlay,
 }: {
-  profile: ArtistProfile
+  tracks: readonly MusicTrack[] | null
+  releases: readonly MusicRelease[] | null
   tracksUrl: string
   albumsUrl: string
   releaseUrl: (id: string) => string
 } & TrackAction) {
-  const { bio, tracks, releases } = profile
-  const [bioExpanded, setBioExpanded] = useState(false)
-
   return (
     <>
       <section className={styles.panel}>
-        <h2>Об исполнителе</h2>
-        {bio?.length ? (
-          <>
-            {(bioExpanded ? bio : bio.slice(0, 1)).map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
-            ))}
-            {bio.length > 1 && (
-              <button
-                type="button"
-                className={styles.textLink}
-                aria-expanded={bioExpanded}
-                onClick={() => setBioExpanded((current) => !current)}
-              >
-                {bioExpanded ? 'Свернуть' : 'Читать полностью →'}
-              </button>
-            )}
-          </>
-        ) : (
-          <p className={styles.muted}>Описание пока не добавлено.</p>
-        )}
-      </section>
-      <section className={styles.panel}>
         <div className={styles.panelHeader}>
           <h2>Композиции</h2>
-          {tracks.length > 0 && (
+          {(tracks === null || tracks.length > 0) && (
             <Link className={styles.textLink} href={tracksUrl} scroll={false}>
               Все композиции →
             </Link>
           )}
         </div>
-        <TrackTable
-          tracks={tracks.slice(0, 3)}
-          releases={releases}
-          onPlay={onPlay}
-        />
+        {tracks ? (
+          <TrackTable tracks={tracks.slice(0, 3)} onPlay={onPlay} />
+        ) : (
+          <p className={styles.muted}>Не удалось загрузить композиции.</p>
+        )}
       </section>
       <section className={styles.panel}>
         <div className={styles.panelHeader}>
-          <h2>Последние релизы</h2>
-          {releases.length > 0 && (
+          <h2>Релизы</h2>
+          {(releases === null || releases.length > 0) && (
             <Link className={styles.textLink} href={albumsUrl} scroll={false}>
-              Все альбомы →
+              Вся дискография →
             </Link>
           )}
         </div>
-        {releases.length ? (
+        {releases?.length ? (
           <ReleaseGrid
-            releases={[...releases].sort(dateOrder).slice(0, 3)}
-            tracks={tracks}
+            releases={releases.slice(0, 3)}
             releaseUrl={releaseUrl}
           />
         ) : (
-          <p className={styles.muted}>Релизы пока не добавлены.</p>
+          <p className={styles.muted}>
+            {releases
+              ? 'Релизы пока не добавлены.'
+              : 'Не удалось загрузить релизы.'}
+          </p>
         )}
       </section>
     </>
@@ -94,169 +140,147 @@ export function ProfileOverview({
 
 export function ProfileTracks({
   tracks,
-  releases,
   onPlay,
+  children,
 }: {
-  tracks: readonly MusicTrack[]
-  releases: readonly MusicRelease[]
+  tracks: readonly MusicTrack[] | null
+  children?: ReactNode
 } & TrackAction) {
   const [query, setQuery] = useState('')
-  const [releaseId, setReleaseId] = useState('')
-  const [sort, setSort] = useState('date')
-  const [limit, setLimit] = useState(8)
-  const years = new Map(releases.map((release) => [release.id, release.year]))
-  const normalized = normalizeSearch(query)
-  const matches = tracks.filter(
-    (track) =>
-      (!releaseId || track.releaseId === releaseId) &&
-      normalizeSearch(track.title).includes(normalized)
-  )
-  matches.sort((a, b) => {
-    if (sort === 'duration') return a.durationSeconds - b.durationSeconds
-    if (sort === 'title') return a.title.localeCompare(b.title, 'ru')
-    return (
-      (years.get(b.releaseId ?? '') ?? 0) - (years.get(a.releaseId ?? '') ?? 0)
+  const [sort, setSort] = useState('catalog')
+  const term = normalizeSearch(query)
+  const matches =
+    tracks?.filter(({ title }) => normalizeSearch(title).includes(term)) ?? []
+  if (sort === 'duration') {
+    matches.sort(
+      (a, b) =>
+        (a.durationSeconds ?? Number.MAX_SAFE_INTEGER) -
+        (b.durationSeconds ?? Number.MAX_SAFE_INTEGER)
     )
-  })
+  }
+  if (sort === 'title')
+    matches.sort((a, b) => a.title.localeCompare(b.title, 'ru'))
 
   return (
     <section className={styles.panel}>
       <div className={styles.panelHeader}>
         <h2>Композиции</h2>
-        <span role="status">Найдено — {matches.length}</span>
+        {tracks && <span role="status">Показано — {matches.length}</span>}
       </div>
-      {tracks.length > 0 && (
-        <div className={styles.mediaFilters}>
+      {Boolean(tracks?.length) && (
+        <div className={styles.mediaFilters} data-fields="2">
           <input
             type="search"
-            aria-label="Найти композицию"
-            placeholder="Найти композицию"
+            aria-label="Поиск по загруженным композициям"
+            placeholder="Поиск по загруженным композициям"
             value={query}
-            onChange={(event) => {
-              setQuery(event.target.value)
-              setLimit(8)
-            }}
+            onChange={(event) => setQuery(event.target.value)}
           />
-          <select
-            aria-label="Релиз композиции"
-            value={releaseId}
-            onChange={(event) => {
-              setReleaseId(event.target.value)
-              setLimit(8)
-            }}
-          >
-            <option value="">Все релизы</option>
-            {releases.map(({ id, title }) => (
-              <option key={id} value={id}>
-                {title}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Сортировка композиций"
+          <Select
+            label="Сортировка загруженных композиций"
             value={sort}
-            onChange={(event) => {
-              setSort(event.target.value)
-              setLimit(8)
-            }}
-          >
-            <option value="date">По дате выпуска</option>
-            <option value="title">По названию</option>
-            <option value="duration">По длительности</option>
-          </select>
+            options={[
+              { id: 'catalog', name: 'Порядок каталога' },
+              { id: 'title', name: 'По названию' },
+              { id: 'duration', name: 'По длительности' },
+            ]}
+            onChange={setSort}
+          />
         </div>
       )}
-      <TrackTable
-        tracks={matches.slice(0, limit)}
-        releases={releases}
-        onPlay={onPlay}
-        emptyMessage={
-          tracks.length ? 'Композиции по этим условиям не найдены.' : undefined
-        }
-      />
-      {matches.length > limit && (
-        <button
-          type="button"
-          className={`${styles.secondary} ${styles.more}`}
-          onClick={() => setLimit((current) => current + 8)}
-        >
-          Показать ещё
-        </button>
+      {tracks && (
+        <TrackTable
+          tracks={matches}
+          onPlay={onPlay}
+          emptyMessage={
+            tracks.length
+              ? 'Среди загруженных композиций совпадений нет.'
+              : undefined
+          }
+        />
       )}
+      {children}
     </section>
   )
 }
 
 export function ProfileReleases({
   releases,
-  tracks,
   releaseUrl,
+  children,
 }: {
-  releases: readonly MusicRelease[]
-  tracks: readonly MusicTrack[]
+  releases: readonly MusicRelease[] | null
   releaseUrl: (id: string) => string
+  children?: ReactNode
 }) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('')
-  const [sort, setSort] = useState('new')
-  const normalized = normalizeSearch(query)
-  const matches = releases.filter(
-    (release) =>
-      (!kind || release.type === kind) &&
-      normalizeSearch(release.title).includes(normalized)
-  )
-  matches.sort((a, b) => (sort === 'old' ? dateOrder(b, a) : dateOrder(a, b)))
+  const [sort, setSort] = useState('catalog')
+  const term = normalizeSearch(query)
+  const matches =
+    releases?.filter(
+      ({ title, type }) =>
+        (!kind || type === kind) && normalizeSearch(title).includes(term)
+    ) ?? []
+  if (sort !== 'catalog') {
+    matches.sort((a, b) => {
+      if (a.year === undefined || b.year === undefined)
+        return Number(a.year === undefined) - Number(b.year === undefined)
+      return sort === 'old' ? a.year - b.year : b.year - a.year
+    })
+  }
 
   return (
     <section className={styles.panel}>
       <div className={styles.panelHeader}>
         <h2>Дискография</h2>
-        <span role="status">Релизов — {matches.length}</span>
+        {releases && <span role="status">Показано — {matches.length}</span>}
       </div>
-      {releases.length > 0 && (
+      {Boolean(releases?.length) && (
         <div className={styles.mediaFilters}>
           <input
             type="search"
-            aria-label="Найти релиз"
-            placeholder="Найти релиз"
+            aria-label="Поиск по загруженным релизам"
+            placeholder="Поиск по загруженным релизам"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <select
-            aria-label="Тип релиза"
+          <Select
+            label="Тип релиза"
             value={kind}
-            onChange={(event) => setKind(event.target.value)}
-          >
-            <option value="">Все релизы</option>
-            {Object.entries(releaseKinds).map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Сортировка релизов"
+            options={[
+              { id: '', name: 'Все релизы' },
+              ...Object.entries(releaseKinds).map(([id, name]) => ({
+                id,
+                name,
+              })),
+            ]}
+            onChange={setKind}
+          />
+          <Select
+            label="Сортировка загруженных релизов"
             value={sort}
-            onChange={(event) => setSort(event.target.value)}
-          >
-            <option value="new">Сначала новые</option>
-            <option value="old">Сначала старые</option>
-          </select>
+            options={[
+              { id: 'catalog', name: 'Порядок каталога' },
+              { id: 'new', name: 'Сначала новые' },
+              { id: 'old', name: 'Сначала старые' },
+            ]}
+            onChange={setSort}
+          />
         </div>
       )}
-      {matches.length ? (
-        <ReleaseGrid
-          releases={matches}
-          tracks={tracks}
-          releaseUrl={releaseUrl}
-        />
+      {matches.length > 0 ? (
+        <ReleaseGrid releases={matches} releaseUrl={releaseUrl} />
       ) : (
-        <p className={styles.muted}>
-          {releases.length
-            ? 'Релизы по этим условиям не найдены.'
-            : 'Релизы пока не добавлены.'}
-        </p>
+        releases && (
+          <p className={styles.muted}>
+            {releases.length
+              ? 'Среди загруженных релизов совпадений нет.'
+              : 'Релизы пока не добавлены.'}
+          </p>
+        )
       )}
+      {children}
     </section>
   )
 }
@@ -267,11 +291,13 @@ export function ReleaseDetail({
   artistName,
   backUrl,
   onPlay,
+  children,
 }: {
   release: MusicRelease
   tracks: readonly MusicTrack[]
   artistName: string
   backUrl: string
+  children?: ReactNode
 } & TrackAction) {
   const sample = tracks.find((track) => track.previewUrl)
   return (
@@ -288,64 +314,37 @@ export function ReleaseDetail({
           <p className={styles.muted}>{releaseKinds[release.type]}</p>
           <h2>{release.title}</h2>
           <p>
-            {artistName} · {release.year}
+            {artistName}
+            {release.year !== undefined && ` · ${release.year}`}
           </p>
-          <div className={styles.actions}>
-            {release.listenUrl ? (
-              <a
-                className={styles.primary}
-                href={release.listenUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Слушать релиз ↗
-              </a>
-            ) : (
-              sample && (
-                <button
-                  type="button"
-                  className={styles.primary}
-                  onClick={() => onPlay(sample)}
-                >
-                  ▶ Слушать фрагмент
-                </button>
-              )
-            )}
-            {release.sourceUrl && (
-              <a
-                className={styles.secondary}
-                href={release.sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Релиз на сайте ↗
-              </a>
-            )}
-          </div>
+          {sample && (
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={() => onPlay(sample)}
+            >
+              ▶ Слушать фрагмент
+            </button>
+          )}
         </div>
       </div>
       <div className={styles.panelHeader}>
         <h2>Композиции релиза</h2>
-        <span>Треков — {tracks.length}</span>
+        <span role="status">Показано — {tracks.length}</span>
       </div>
       <TrackTable tracks={tracks} onPlay={onPlay} />
+      {children}
     </section>
   )
 }
 
 function ReleaseGrid({
   releases,
-  tracks,
   releaseUrl,
 }: {
   releases: readonly MusicRelease[]
-  tracks: readonly MusicTrack[]
   releaseUrl: (id: string) => string
 }) {
-  const counts = new Map<string, number>()
-  for (const { releaseId } of tracks) {
-    if (releaseId) counts.set(releaseId, (counts.get(releaseId) ?? 0) + 1)
-  }
   return (
     <ul className={styles.releaseGrid}>
       {releases.map((release) => (
@@ -357,9 +356,9 @@ function ReleaseGrid({
           <div>
             <h3>{release.title}</h3>
             <p>
-              {releaseKinds[release.type]} · {release.year}
+              {releaseKinds[release.type]}
+              {release.year !== undefined && ` · ${release.year}`}
             </p>
-            <p>Треков — {counts.get(release.id) ?? 0}</p>
           </div>
           <Link
             className={styles.secondary}
@@ -377,16 +376,13 @@ function ReleaseGrid({
 
 function TrackTable({
   tracks,
-  releases,
   onPlay,
   emptyMessage = 'Композиции пока не добавлены.',
 }: {
   tracks: readonly MusicTrack[]
-  releases?: readonly MusicRelease[]
   emptyMessage?: string
 } & TrackAction) {
   if (!tracks.length) return <p className={styles.muted}>{emptyMessage}</p>
-  const albums = new Map(releases?.map((release) => [release.id, release]))
   return (
     <div className={styles.trackViewport}>
       <table className={styles.trackTable}>
@@ -394,7 +390,6 @@ function TrackTable({
           <tr>
             <th scope="col">№</th>
             <th scope="col">Композиция</th>
-            {releases && <th scope="col">Релиз</th>}
             <th scope="col">
               <span aria-label="Длительность">Время</span>
             </th>
@@ -404,54 +399,37 @@ function TrackTable({
           </tr>
         </thead>
         <tbody>
-          {tracks.map((track, index) => {
-            const release = albums.get(track.releaseId ?? '')
-            return (
-              <tr key={track.id}>
-                <td>{index + 1}</td>
-                <th scope="row">
-                  <span className={styles.trackName}>
-                    {release?.imageUrl && (
-                      <ArtistArtwork
-                        imageUrl={release.imageUrl}
-                        className={styles.trackCover}
-                      />
-                    )}
-                    {track.title}
-                  </span>
-                </th>
-                {releases && <td>{release?.title ?? '—'}</td>}
-                <td>
-                  {Math.floor(track.durationSeconds / 60)}:
-                  {String(track.durationSeconds % 60).padStart(2, '0')}
-                </td>
-                <td>
-                  {track.listenUrl ? (
-                    <a
+          {tracks.map((track, index) => (
+            <tr key={track.id}>
+              <td>{track.number ?? index + 1}</td>
+              <th scope="row">{track.title}</th>
+              <td>{formatTrackDuration(track.durationSeconds)}</td>
+              <td>
+                {track.listenUrl ? (
+                  <a
+                    className={styles.textLink}
+                    href={track.listenUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Слушать «${track.title}»`}
+                  >
+                    ↗
+                  </a>
+                ) : (
+                  track.previewUrl && (
+                    <button
                       className={styles.textLink}
-                      href={track.listenUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`Слушать «${track.title}»`}
+                      type="button"
+                      onClick={() => onPlay(track)}
+                      aria-label={`Слушать фрагмент «${track.title}»`}
                     >
-                      ↗
-                    </a>
-                  ) : (
-                    track.previewUrl && (
-                      <button
-                        className={styles.textLink}
-                        type="button"
-                        onClick={() => onPlay(track)}
-                        aria-label={`Слушать фрагмент «${track.title}»`}
-                      >
-                        ▶
-                      </button>
-                    )
-                  )}
-                </td>
-              </tr>
-            )
-          })}
+                      ▶
+                    </button>
+                  )
+                )}
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>

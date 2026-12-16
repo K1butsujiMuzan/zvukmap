@@ -4,6 +4,7 @@ import { useTheme } from 'next-themes'
 
 import { useIsMounted } from '@/hooks/use-is-mounted'
 
+import { Skeleton } from '../Skeleton/Skeleton'
 import styles from './ThemeSwitch.module.scss'
 
 export function ThemeSwitch() {
@@ -11,7 +12,7 @@ export function ThemeSwitch() {
   const { resolvedTheme, setTheme } = useTheme()
 
   if (!isMounted) {
-    return <span className={styles.track} aria-hidden="true" />
+    return <Skeleton width={72} height={40} shape="pill" />
   }
 
   return (

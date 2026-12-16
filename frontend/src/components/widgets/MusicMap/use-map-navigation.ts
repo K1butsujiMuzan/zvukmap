@@ -4,7 +4,7 @@ import { select } from 'd3-selection'
 import { zoom, zoomIdentity, zoomTransform } from 'd3-zoom'
 import type { ZoomBehavior } from 'd3-zoom'
 import { useEffect, useRef, useState } from 'react'
-import type { RefObject } from 'react'
+import type { KeyboardEvent, RefObject } from 'react'
 
 import { fitWorld, WORLD_HEIGHT, WORLD_WIDTH } from './project-map'
 import type { MapBounds, MapPoint, MapSize } from './project-map'
@@ -12,6 +12,9 @@ import type { MapBounds, MapPoint, MapSize } from './project-map'
 const WORLD_CENTER: MapPoint = [WORLD_WIDTH / 2, WORLD_HEIGHT / 2]
 const MAX_ZOOM = 72
 const CITY_ZOOM = 16
+export const MAP_ZOOM_STEP = 1.45
+
+export type MapCamera = { center: MapPoint; zoom: number }
 
 function centeredView(
   point: MapPoint,
@@ -112,11 +115,25 @@ export function useMapNavigation(viewport: RefObject<SVGSVGElement | null>) {
     centerOn(WORLD_CENTER, base)
   }
 
+  function getCamera(): MapCamera {
+    return {
+      center: view.invert([size.width / 2, size.height / 2]),
+      zoom: base > 0 ? view.k / base : 1,
+    }
+  }
+
+  function restoreCamera({ center, zoom }: MapCamera) {
+    centerOn(center, base * zoom)
+  }
+
   function focusPoint(point: MapPoint) {
     centerOn(point, base * CITY_ZOOM)
   }
 
-  function focusBounds([[left, top], [right, bottom]]: MapBounds) {
+  function focusBounds(
+    [[left, top], [right, bottom]]: MapBounds,
+    minimumZoom = 1.85
+  ) {
     if (!Number.isFinite(left)) {
       return
     }
@@ -124,7 +141,7 @@ export function useMapNavigation(viewport: RefObject<SVGSVGElement | null>) {
     const scale = Math.min(
       base * MAX_ZOOM,
       Math.max(
-        base * 1.85,
+        base * minimumZoom,
         Math.min(
           (size.width * 0.84) / (right - left),
           (size.height * 0.78) / (bottom - top)
@@ -135,14 +152,48 @@ export function useMapNavigation(viewport: RefObject<SVGSVGElement | null>) {
     centerOn(point, scale)
   }
 
+  function handleMapKey(event: KeyboardEvent<SVGSVGElement>) {
+    const panStep = 48
+    switch (event.key) {
+      case 'ArrowLeft':
+        panBy(panStep, 0)
+        break
+      case 'ArrowRight':
+        panBy(-panStep, 0)
+        break
+      case 'ArrowUp':
+        panBy(0, panStep)
+        break
+      case 'ArrowDown':
+        panBy(0, -panStep)
+        break
+      case '+':
+      case '=':
+        zoomBy(MAP_ZOOM_STEP)
+        break
+      case '-':
+        zoomBy(1 / MAP_ZOOM_STEP)
+        break
+      case 'Home':
+        resetView()
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+  }
+
   return {
     size,
     view,
     zoomBy,
     panBy,
     resetView,
+    getCamera,
+    restoreCamera,
     focusPoint,
     focusBounds,
+    handleMapKey,
     canZoomIn: base > 0 && view.k < base * MAX_ZOOM,
     canZoomOut: base > 0 && view.k > base,
   }

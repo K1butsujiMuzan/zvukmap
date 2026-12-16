@@ -4,25 +4,23 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useMemo, useState } from 'react'
 
+import {
+  CommunityChart,
+  CountBar,
+} from '@/components/ui/CatalogCharts/CatalogCharts'
 import { PAGES_CONFIG } from '@/shared/configs/pages.config'
 import { ARTIST_KIND_OPTIONS } from '@/shared/constants/artist-filters'
 import type { ArtistFilters, MusicCatalog } from '@/shared/types/music-catalog'
 import { analyticsUrl, readAnalyticsTab } from '@/utils/analytics-url'
 import { artistCatalogUrl, readArtistFilters } from '@/utils/artist-catalog-url'
+import { formatCount, summarizeArtists } from '@/utils/catalog-metrics'
 import { filterArtists } from '@/utils/filter-artists'
 
 import { MapIcon } from '../MusicMap/MapIcon'
-import {
-  formatCount,
-  rankTerritories,
-  summarizeArtists,
-  type TerritoryLevel,
-} from './analytics-data'
+import { rankTerritories, type TerritoryLevel } from './analytics-data'
 import type { AnalyticsGeography } from './Analytics'
 import {
-  AnalyticsBar,
   AnalyticsPanel,
-  CommunityChart,
   GeographyChart,
   TerritoryRanking,
 } from './AnalyticsCharts'
@@ -238,7 +236,7 @@ export function AnalyticsDashboard({
                         >
                           {genre.name}
                         </Link>
-                        <AnalyticsBar value={count} max={genres[0].count} />
+                        <CountBar value={count} max={genres[0].count} />
                         <strong>{formatCount(count)}</strong>
                       </li>
                     ))}

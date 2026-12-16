@@ -1,0 +1,160 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-block-size: var(--section-header-height);
+  margin-block-end: var(--section-header-gap);
+
+  &[data-floating] {
+    position: absolute;
+    z-index: 3;
+    inset-block-start: max(var(--layout-gutter), env(safe-area-inset-top));
+    inset-inline: max(var(--layout-gutter), env(safe-area-inset-left))
+      max(var(--layout-gutter), env(safe-area-inset-right));
+    margin: 0;
+    pointer-events: none;
+
+    > * {
+      pointer-events: auto;
+    }
+  }
+}
+
+.brand {
+  align-items: center;
+  gap: 10px;
+  padding: 5px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 23px;
+  background: var(--color-surface);
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 720;
+  text-decoration: none;
+  transition-property: border-color;
+
+  &:hover {
+    border-color: var(--color-accent);
+  }
+}
+
+.mark {
+  inline-size: 40px;
+  block-size: 40px;
+  color: var(--color-brand-mark);
+}
+
+.accent {
+  fill: var(--color-cyan);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: clamp(8px, 1.4vw, 22px);
+}
+
+.login {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-block-size: 40px;
+  padding-inline: 16px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--color-dark);
+  background: var(--color-cyan);
+  font-size: 14px;
+  font-weight: 720;
+  text-decoration: none;
+  transition-property: background-color;
+
+  &:hover:not(:disabled) {
+    background: var(--color-light-cyan);
+  }
+
+  &:disabled {
+    opacity: 0.7;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+
+  svg {
+    inline-size: 18px;
+    block-size: 18px;
+    stroke: currentcolor;
+    stroke-width: 1.7px;
+    stroke-linecap: round;
+  }
+}
+
+.account {
+  position: relative;
+}
+
+.accountLoading {
+  inline-size: 98px;
+}
+
+.accountError {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  inline-size: min(230px, 85vw);
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  font-size: 12px;
+}
+
+@media (width <= 460px) {
+  .accountLoading {
+    inline-size: 84px;
+  }
+
+  .header {
+    gap: 7px;
+  }
+
+  .brand {
+    gap: 5px;
+    padding-inline: 9px;
+    font-size: 20px;
+  }
+
+  .mark {
+    inline-size: 31px;
+    block-size: 31px;
+  }
+
+  .login {
+    gap: 5px;
+    padding-inline: 10px;
+  }
+}
+
+@media (width <= 360px) {
+  .accountLoading {
+    inline-size: 61px;
+  }
+
+  .brand {
+    padding-inline: 7px;
+    font-size: 19px;
+  }
+
+  .actions {
+    gap: 6px;
+  }
+
+  .login svg {
+    display: none;
+  }
+}

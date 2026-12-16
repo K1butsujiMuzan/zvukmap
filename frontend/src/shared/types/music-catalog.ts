@@ -12,6 +12,7 @@ export type ArtistLink = {
 
 export type ArtistFilters = {
   genreId?: string
+  countryCode?: string
   regionId?: string
   cityId?: string
   kind?: ArtistKind
@@ -48,8 +49,8 @@ export type Artist = {
 export type MusicRelease = {
   id: string
   title: string
-  type: 'album' | 'single' | 'ep'
-  year: number
+  type: 'album' | 'single' | 'ep' | 'other'
+  year?: number
   imageUrl?: string
   listenUrl?: string
   sourceUrl?: string
@@ -58,7 +59,8 @@ export type MusicRelease = {
 export type MusicTrack = {
   id: string
   title: string
-  durationSeconds: number
+  durationSeconds?: number
+  number?: string
   releaseId?: string
   listenUrl?: string
   previewUrl?: string

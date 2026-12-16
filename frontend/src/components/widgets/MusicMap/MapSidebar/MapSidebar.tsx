@@ -11,7 +11,7 @@ export type MapTool = 'search' | 'filters' | 'layers'
 
 type Props = {
   activeTool?: MapTool
-  activeGenreName?: string
+  filterCount: number
   panelId: string
   searchTrigger: RefObject<HTMLButtonElement | null>
   filterTrigger: RefObject<HTMLButtonElement | null>
@@ -23,6 +23,8 @@ const sections = [
   { icon: 'map', name: 'Карта', href: PAGES_CONFIG.MAIN },
   { icon: 'artists', name: 'Исполнители', href: PAGES_CONFIG.ARTISTS },
   { icon: 'analytics', name: 'Аналитика', href: PAGES_CONFIG.ANALYTICS },
+  { icon: 'tours', name: 'Гастроли', href: PAGES_CONFIG.TOURS },
+  { icon: 'cities', name: 'Города', href: PAGES_CONFIG.CITIES },
 ] as const
 
 export type Section = (typeof sections)[number]['icon']
@@ -50,22 +52,13 @@ function Sections({ current }: { current: Section }) {
           <MapIcon name={icon} />
         </Link>
       ))}
-      <button
-        type="button"
-        className={styles.item}
-        disabled
-        aria-label="Гастроли"
-        title="Гастроли"
-      >
-        <MapIcon name="tours" />
-      </button>
     </nav>
   )
 }
 
 export function MapSidebar({
   activeTool,
-  activeGenreName,
+  filterCount,
   panelId,
   searchTrigger,
   filterTrigger,
@@ -97,14 +90,13 @@ export function MapSidebar({
           ref={filterTrigger}
           type="button"
           className={styles.item}
-          aria-label={
-            activeGenreName
-              ? `Фильтры карты, выбран жанр «${activeGenreName}»`
-              : 'Фильтры карты'
+          aria-label="Фильтры карты"
+          aria-description={
+            filterCount > 0 ? `Применено фильтров: ${filterCount}` : undefined
           }
           aria-expanded={activeTool === 'filters'}
           aria-controls={activeTool === 'filters' ? panelId : undefined}
-          data-active-filter={Boolean(activeGenreName)}
+          data-active-filter={filterCount > 0}
           title="Фильтры карты"
           onClick={() => onToggleTool('filters')}
         >

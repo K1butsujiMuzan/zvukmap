@@ -1,13 +1,14 @@
 import Link from 'next/link'
-import type { CSSProperties, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
+import { CountBar } from '@/components/ui/CatalogCharts/CatalogCharts'
 import type { ArtistFilters } from '@/shared/types/music-catalog'
 import { artistCatalogUrl } from '@/utils/artist-catalog-url'
+import { formatCount } from '@/utils/catalog-metrics'
+import { cityPassportUrl } from '@/utils/city-urls'
 
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../MusicMap/project-map'
 import {
-  formatCount,
-  formatShare,
   territoryFilters,
   type Territory,
   type TerritoryLevel,
@@ -39,14 +40,6 @@ export function AnalyticsPanel({
       </header>
       {children}
     </section>
-  )
-}
-
-export function AnalyticsBar({ value, max }: { value: number; max: number }) {
-  return (
-    <span className={styles.bar} aria-hidden="true">
-      <span style={{ inlineSize: `${max ? (value / max) * 100 : 0}%` }} />
-    </span>
   )
 }
 
@@ -130,10 +123,14 @@ export function TerritoryRanking({
                 <th scope="row">
                   <Link
                     className={styles.textLink}
-                    href={artistCatalogUrl({
-                      ...filters,
-                      ...territoryFilters(level, id),
-                    })}
+                    href={
+                      level === 'city'
+                        ? cityPassportUrl(id, filters.genreId)
+                        : artistCatalogUrl({
+                            ...filters,
+                            ...territoryFilters(level, id),
+                          })
+                    }
                   >
                     {name}
                   </Link>
@@ -144,7 +141,7 @@ export function TerritoryRanking({
                 <td>
                   <div className={styles.tableMeasure}>
                     <strong>{formatCount(count)}</strong>
-                    <AnalyticsBar value={count} max={rows[0].count} />
+                    <CountBar value={count} max={rows[0].count} />
                   </div>
                 </td>
               </tr>
@@ -153,49 +150,5 @@ export function TerritoryRanking({
         </table>
       </div>
     </AnalyticsPanel>
-  )
-}
-
-export function CommunityChart({
-  groups,
-  solo,
-}: {
-  groups: number
-  solo: number
-}) {
-  const total = groups + solo
-  const groupShare = total ? groups / total : 0
-  const soloShare = total ? solo / total : 0
-
-  return (
-    <div className={styles.community}>
-      <div
-        className={styles.donut}
-        style={{ '--group-share': `${groupShare * 100}%` } as CSSProperties}
-        data-empty={!total}
-        aria-hidden="true"
-      >
-        <div>
-          <strong>{formatCount(total)}</strong>
-          <span>Всего</span>
-        </div>
-      </div>
-      <ul className={styles.communityLegend}>
-        <li>
-          <span className={styles.dot} aria-hidden="true" />
-          <div>
-            Музыкальные группы <strong>{formatShare(groupShare)}</strong>
-            <small>{formatCount(groups)}</small>
-          </div>
-        </li>
-        <li>
-          <span className={styles.dot} data-secondary aria-hidden="true" />
-          <div>
-            Сольные исполнители <strong>{formatShare(soloShare)}</strong>
-            <small>{formatCount(solo)}</small>
-          </div>
-        </li>
-      </ul>
-    </div>
   )
 }

@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react'
 
+import { Skeleton, SkeletonStatus } from '@/components/ui/Skeleton/Skeleton'
+import { formatCount } from '@/utils/catalog-metrics'
+
 import { rankCatalogCities } from '../data/catalog-geography'
 import type { CatalogCity } from '../data/catalog-geography'
 
@@ -10,29 +13,38 @@ const CITY_PAGE_SIZE = 8
 type CountRow = {
   id: string
   name: string
-  count: number
+  count: number | null
   isSelected?: boolean
   onSelect: () => void
 }
 
-export function CatalogTotals({
-  artists,
-  cities,
+export function CatalogStats({
+  items,
 }: {
-  artists: number
-  cities: number
+  items: readonly { label: string; value: number }[]
 }) {
   return (
     <dl className={styles.stats}>
-      <div>
-        <dt>Группы</dt>
-        <dd>{artists}</dd>
-      </div>
-      <div>
-        <dt>Города</dt>
-        <dd>{cities}</dd>
-      </div>
+      {items.map(({ label, value }) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{formatCount(value)}</dd>
+        </div>
+      ))}
     </dl>
+  )
+}
+
+export function CatalogStatsSkeleton() {
+  return (
+    <SkeletonStatus className={styles.stats} label="Загружаем статистику…">
+      {[0, 1, 2, 3].map((item) => (
+        <div key={item} aria-hidden="true">
+          <Skeleton width="76%" height={13} />
+          <Skeleton width="46%" height={23} />
+        </div>
+      ))}
+    </SkeletonStatus>
   )
 }
 
@@ -43,7 +55,7 @@ export function CatalogCountList({
   rows: readonly CountRow[]
   ordered?: boolean
 }) {
-  const maxCount = rows.reduce((max, row) => Math.max(max, row.count), 1)
+  const maxCount = rows.reduce((max, row) => Math.max(max, row.count ?? 0), 1)
   const List = ordered ? 'ol' : 'ul'
 
   return (
@@ -57,12 +69,21 @@ export function CatalogCountList({
             onClick={row.onSelect}
           >
             <span>{row.name}</span>
-            <span className={styles.bar} aria-hidden="true">
-              <span
-                style={{ inlineSize: `${(row.count / maxCount) * 100}%` }}
-              />
-            </span>
-            <strong>{row.count}</strong>
+            {row.count === null ? (
+              <>
+                <span aria-hidden="true" />
+                <strong aria-label="Количество неизвестно">—</strong>
+              </>
+            ) : (
+              <>
+                <span className={styles.bar} aria-hidden="true">
+                  <span
+                    style={{ inlineSize: `${(row.count / maxCount) * 100}%` }}
+                  />
+                </span>
+                <strong>{formatCount(row.count)}</strong>
+              </>
+            )}
           </button>
         </li>
       ))}

@@ -1,12 +1,19 @@
 import Link from 'next/link'
 
-import type { Artist, MusicGenre } from '@/shared/types/music-catalog'
+import type {
+  Artist,
+  ArtistFilters,
+  MusicGenre,
+} from '@/shared/types/music-catalog'
+import { artistCatalogUrl } from '@/utils/artist-catalog-url'
 
+import { ArtistResultsList } from '../ArtistResultsList'
 import {
   CatalogCityRanking,
-  CatalogTotals,
+  CatalogStats,
 } from '../CatalogSummary/CatalogSummary'
 import type { CatalogCity } from '../data/catalog-geography'
+import { MapIcon } from '../MapIcon'
 
 import mapStyles from '../MusicMap.module.scss'
 import styles from '../CatalogSummary/CatalogSummary.module.scss'
@@ -15,18 +22,20 @@ export function GenreResults({
   genre,
   artists,
   cities,
-  catalogUrl,
+  filters,
   analyticsHref,
   onSelectCity,
+  onSelectArtist,
   onClear,
   onClose,
 }: {
   genre: MusicGenre
   artists: readonly Artist[]
   cities: ReadonlyMap<string, CatalogCity>
-  catalogUrl: string
+  filters: ArtistFilters
   analyticsHref: string
   onSelectCity: (city: CatalogCity) => void
+  onSelectArtist: (artist: Artist) => void
   onClear: () => void
   onClose: () => void
 }) {
@@ -43,28 +52,18 @@ export function GenreResults({
           aria-label="Закрыть географию жанра"
           onClick={onClose}
         >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path d="m6 6 12 12M18 6 6 18" />
-          </svg>
+          <MapIcon name="close" />
         </button>
       </header>
 
-      <CatalogTotals artists={artists.length} cities={cities.size} />
+      <CatalogStats
+        items={[
+          { label: 'Исполнители', value: artists.length },
+          { label: 'Города', value: cities.size },
+        ]}
+      />
 
-      <div className={mapStyles.resultsSectionHeading}>
-        <h2 className={mapStyles.resultsTitle}>Города по числу исполнителей</h2>
-        {artists.length > 0 && (
-          <Link className={mapStyles.catalogLink} href={catalogUrl}>
-            Все в каталоге →
-          </Link>
-        )}
-      </div>
+      <h2 className={mapStyles.resultsTitle}>Города по числу исполнителей</h2>
       {cities.size ? (
         <CatalogCityRanking cities={cities} onSelectCity={onSelectCity} />
       ) : (
@@ -73,6 +72,25 @@ export function GenreResults({
         </p>
       )}
 
+      {artists.length > 0 && (
+        <section className={mapStyles.genreArtists}>
+          <div className={mapStyles.resultsSectionHeading}>
+            <h2 className={mapStyles.resultsTitle}>Исполнители жанра</h2>
+            <Link
+              className={mapStyles.catalogLink}
+              href={artistCatalogUrl(filters)}
+            >
+              Все в каталоге →
+            </Link>
+          </div>
+          <ArtistResultsList
+            artists={artists.slice(0, 3)}
+            filters={filters}
+            showCity
+            onSelect={onSelectArtist}
+          />
+        </section>
+      )}
       <Link className={mapStyles.catalogLink} href={analyticsHref}>
         Открыть аналитику жанра →
       </Link>

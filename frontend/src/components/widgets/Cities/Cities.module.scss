@@ -1,0 +1,265 @@
+.page {
+  display: grid;
+  gap: 16px;
+  max-inline-size: 1540px;
+  margin-inline: auto;
+  padding-block-end: 22px;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+
+  h1 {
+    margin: 0 0 5px;
+    font-size: clamp(30px, 4vw, 48px);
+    line-height: 1.08;
+    letter-spacing: -0.035em;
+  }
+
+  p {
+    color: var(--color-text-muted);
+  }
+}
+
+.toolbar {
+  --select-block-size: 42px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 230px) minmax(
+      168px,
+      230px
+    );
+  gap: 8px;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  min-block-size: 42px;
+  padding-inline: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  color: var(--color-accent);
+  background: var(--color-surface);
+  cursor: text;
+
+  &:focus-within {
+    border-color: var(--color-accent);
+  }
+
+  input {
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 39px;
+    padding: 3px 0;
+    border: 0;
+    color: var(--color-text);
+    background: transparent;
+
+    &:focus-visible {
+      outline: 0;
+    }
+
+    &::placeholder {
+      color: var(--color-text-muted);
+    }
+  }
+}
+
+:is(.search, .secondary, .artistLink, .location, .note, .cover) svg {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  stroke: currentcolor;
+  stroke-width: 1.65px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.resultsHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+
+  strong {
+    color: var(--color-text);
+  }
+}
+
+.reset,
+.textLink {
+  padding: 0;
+  border: 0;
+  color: var(--color-accent);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 630;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+
+  &:focus-within,
+  &:hover {
+    border-color: var(--color-accent);
+  }
+
+  h2 {
+    margin: 0;
+    font-size: clamp(19px, 2.12vw, 27px);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  h2 a {
+    text-decoration: none;
+
+    &:hover {
+      color: var(--color-accent);
+    }
+  }
+}
+
+.cover {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 2.2 / 1;
+  border-block-end: 1px solid var(--color-border);
+  color: var(--color-accent);
+  background: var(--color-map-water);
+
+  svg {
+    inline-size: 40px;
+    block-size: 40px;
+  }
+}
+
+.cardBody {
+  display: grid;
+  flex: 1;
+  grid-template-rows: 1fr auto;
+  gap: 12px;
+  min-inline-size: 0;
+  padding: 12px 15px;
+}
+
+.location,
+.note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+
+  svg {
+    color: var(--color-accent);
+  }
+}
+
+.location {
+  margin-block-start: 4px;
+}
+
+.cardLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.artistLink,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-block-size: 35px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+  font-size: 13px;
+  font-weight: 620;
+  text-decoration: none;
+
+  &:hover {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+  }
+}
+
+.artistLink strong {
+  color: var(--color-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.secondary {
+  min-block-size: 40px;
+  padding-inline: 13px;
+  background: var(--color-surface);
+  font-size: 14px;
+}
+
+.more {
+  justify-self: center;
+}
+
+.empty {
+  padding: 15px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+}
+
+@media (width <= 940px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width <= 760px) {
+  .toolbar {
+    grid-template-columns: minmax(105px, 0.8fr) minmax(0, 1fr);
+  }
+
+  .search {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width <= 580px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

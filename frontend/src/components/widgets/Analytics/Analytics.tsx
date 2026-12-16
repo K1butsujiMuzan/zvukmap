@@ -1,5 +1,10 @@
 import { Suspense } from 'react'
 
+import {
+  Skeleton,
+  SkeletonRows,
+  SkeletonStatus,
+} from '@/components/ui/Skeleton/Skeleton'
 import { getMusicCatalog } from '@/services/music-catalog/get-music-catalog'
 import type { Artist } from '@/shared/types/music-catalog'
 
@@ -9,20 +14,52 @@ import { AnalyticsDashboard } from './AnalyticsDashboard'
 
 import styles from './Analytics.module.scss'
 
-export async function Analytics() {
+export function Analytics() {
+  return (
+    <Suspense fallback={<AnalyticsSkeleton />}>
+      <AnalyticsData />
+    </Suspense>
+  )
+}
+
+async function AnalyticsData() {
   const catalog = await getMusicCatalog()
   const geography = await getGeography(catalog.artists)
 
+  return <AnalyticsDashboard catalog={catalog} geography={geography} />
+}
+
+function AnalyticsSkeleton() {
   return (
-    <Suspense
-      fallback={
-        <p className={styles.empty} role="status">
-          Загружаем аналитику…
-        </p>
-      }
-    >
-      <AnalyticsDashboard catalog={catalog} geography={geography} />
-    </Suspense>
+    <SkeletonStatus className={styles.page} label="Загружаем аналитику…">
+      <div className={styles.pageHeader}>
+        <Skeleton width="min(380px, 78%)" height={40} />
+        <Skeleton width={133} height={39} />
+      </div>
+      <div className={styles.tabs}>
+        {[98, 137, 161].map((width) => (
+          <Skeleton key={width} width={width} height={34} />
+        ))}
+      </div>
+      <div className={styles.filters}>
+        {[0, 1, 2, 3].map((item) => (
+          <Skeleton height={40} key={item} />
+        ))}
+      </div>
+      <div className={styles.stats}>
+        {[0, 1, 2, 3].map((item) => (
+          <Skeleton height={78} key={item} />
+        ))}
+      </div>
+      <div className={styles.dashboardGrid}>
+        <div className={styles.panel}>
+          <Skeleton height={238} />
+        </div>
+        <div className={styles.panel}>
+          <SkeletonRows count={6} height={29} />
+        </div>
+      </div>
+    </SkeletonStatus>
   )
 }
 

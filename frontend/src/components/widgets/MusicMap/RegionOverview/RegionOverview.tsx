@@ -1,94 +1,91 @@
-import { useMemo } from 'react'
+import { useCallback, useState } from 'react'
 
-import type { Artist, MusicGenre } from '@/shared/types/music-catalog'
+import { SkeletonRows, SkeletonStatus } from '@/components/ui/Skeleton/Skeleton'
+import { useCatalogResource } from '@/hooks/useCatalogResource'
+import { getRegionCities } from '@/services/music-catalog/live-catalog-client'
+import type { MapPlace } from '@/shared/types/map-place'
+import { formatCount } from '@/utils/catalog-metrics'
 
-import {
-  CatalogCityRanking,
-  CatalogCountList,
-  CatalogTotals,
-} from '../CatalogSummary/CatalogSummary'
-import {
-  countArtistsByCity,
-  countArtistsByGenre,
-} from '../data/catalog-geography'
-import type { CatalogCity } from '../data/catalog-geography'
-
+import { CatalogCountList } from '../CatalogSummary/CatalogSummary'
+import countStyles from '../CatalogSummary/CatalogSummary.module.scss'
 import mapStyles from '../MusicMap.module.scss'
 import styles from './RegionOverview.module.scss'
 
+const cityPageSize = 4
+
 export function RegionOverview({
-  regionalArtists,
-  visibleArtists,
-  activeGenre,
-  onSelectGenre,
-  onClearGenre,
+  id,
+  genreId,
   onSelectCity,
 }: {
-  regionalArtists: readonly Artist[]
-  visibleArtists: readonly Artist[]
-  activeGenre?: MusicGenre
-  onSelectGenre: (genre: MusicGenre) => void
-  onClearGenre: () => void
-  onSelectCity: (city: CatalogCity) => void
+  id: string
+  genreId?: string
+  onSelectCity: (place: Extract<MapPlace, { kind: 'city' }>) => void
 }) {
-  const genres = useMemo(
-    () => countArtistsByGenre(regionalArtists),
-    [regionalArtists]
+  const [limit, setLimit] = useState(cityPageSize)
+  const load = useCallback(
+    (signal: AbortSignal) => getRegionCities(id, genreId, signal),
+    [id, genreId]
   )
-  const cities = useMemo(
-    () => countArtistsByCity(visibleArtists),
-    [visibleArtists]
-  )
-  const totalGenreEntries = genres.reduce(
-    (total, { count }) => total + count,
-    0
-  )
+  const { result, retry } = useCatalogResource(load)
+  const data = result.status === 'ready' ? result.data : undefined
 
   return (
-    <>
-      <CatalogTotals artists={visibleArtists.length} cities={cities.size} />
-      {(genres.length > 0 || activeGenre) && (
-        <section className={styles.section}>
-          <div className={styles.heading}>
-            <h2 className={mapStyles.resultsTitle}>Музыкальные жанры</h2>
-            {activeGenre && (
-              <button
-                type="button"
-                className={styles.clear}
-                onClick={onClearGenre}
-              >
-                Сбросить жанр
-              </button>
-            )}
-          </div>
-          {genres.length > 0 && (
+    <section className={styles.section}>
+      <h2 className={mapStyles.resultsTitle}>
+        Города региона{data && ` · ${formatCount(data.childrenCount)}`}
+      </h2>
+      {result.status === 'loading' && (
+        <SkeletonStatus label="Загружаем города…">
+          <SkeletonRows count={cityPageSize} height={39} />
+        </SkeletonStatus>
+      )}
+      {result.status === 'error' && (
+        <div className={mapStyles.empty} role="status">
+          <p>Не удалось загрузить список городов.</p>
+          <button
+            type="button"
+            className={mapStyles.artistOrigin}
+            onClick={retry}
+          >
+            Повторить
+          </button>
+        </div>
+      )}
+      {data &&
+        (data.items.length > 0 ? (
+          <>
             <CatalogCountList
-              rows={genres.map(({ genre, count }) => ({
-                id: genre.id,
-                name: genre.name,
+              ordered
+              rows={data.items.slice(0, limit).map(({ place, count }) => ({
+                id: place.id,
+                name: place.name,
                 count,
-                isSelected: activeGenre?.id === genre.id,
-                onSelect: () => onSelectGenre(genre),
+                onSelect: () => onSelectCity(place),
               }))}
             />
-          )}
-          {totalGenreEntries > regionalArtists.length && (
-            <p className={styles.note}>
-              Исполнитель может относиться к нескольким жанрам.
-            </p>
-          )}
-        </section>
-      )}
-      {cities.size > 0 && (
-        <section className={styles.section}>
-          <h2 className={mapStyles.resultsTitle}>Города каталога</h2>
-          <CatalogCityRanking
-            key={activeGenre?.id}
-            cities={cities}
-            onSelectCity={onSelectCity}
-          />
-        </section>
-      )}
-    </>
+            {data.items.length > limit ? (
+              <button
+                type="button"
+                className={countStyles.action}
+                onClick={() => setLimit((value) => value + cityPageSize)}
+              >
+                Показать ещё города
+              </button>
+            ) : (
+              data.hasMore && (
+                <p className={mapStyles.empty}>
+                  Показано городов — {data.items.length} из {data.childrenCount}
+                  .
+                </p>
+              )
+            )}
+          </>
+        ) : (
+          <p className={mapStyles.empty}>
+            Города региона пока отсутствуют в каталоге.
+          </p>
+        ))}
+    </section>
   )
 }

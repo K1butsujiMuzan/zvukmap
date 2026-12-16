@@ -34,6 +34,16 @@ const groups = [
 
 export const categories = [{ kind: 'all', title: 'Все' }, ...groups] as const
 
+export const searchSortOptions = [
+  { id: 'relevance', name: 'По соответствию' },
+  { id: 'name-asc', name: 'По названию А–Я' },
+  { id: 'name-desc', name: 'По названию Я–А' },
+] as const
+
+export type SearchSort = (typeof searchSortOptions)[number]['id']
+
+const nameOrder = new Intl.Collator('ru', { numeric: true })
+
 export function makeSearchIndex(
   world: World,
   details: WorldDetails,
@@ -116,13 +126,15 @@ export function makeSearchIndex(
 export function searchMap(
   index: readonly SearchEntry[],
   query: string,
-  category: SearchCategory
+  category: SearchCategory,
+  sort: SearchSort
 ) {
   if (!query) {
     return []
   }
 
   const terms = query.split(' ')
+  const direction = sort === 'name-desc' ? -1 : 1
   const matches = index
     .flatMap(({ result, name, searchableText }) => {
       if (
@@ -142,7 +154,11 @@ export function searchMap(
               : 3
       return [{ result, rank }]
     })
-    .sort((a, b) => a.rank - b.rank)
+    .sort(
+      sort === 'relevance'
+        ? (a, b) => a.rank - b.rank
+        : (a, b) => direction * nameOrder.compare(a.result.name, b.result.name)
+    )
 
   return groups.flatMap(({ kind, title }) => {
     const results = matches

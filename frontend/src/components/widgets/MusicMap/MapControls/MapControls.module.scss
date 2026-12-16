@@ -1,8 +1,12 @@
 .controls {
   position: absolute;
   z-index: 1;
-  inset-block-end: max(16px, env(safe-area-inset-bottom));
-  inset-inline-end: max(16px, env(safe-area-inset-right));
+  inset-block-end: calc(
+    max(16px, env(safe-area-inset-bottom)) + var(--map-panel-block-offset, 0px)
+  );
+  inset-inline-end: calc(
+    max(16px, env(safe-area-inset-right)) + var(--map-panel-inline-offset, 0px)
+  );
   display: grid;
   gap: 8px;
 

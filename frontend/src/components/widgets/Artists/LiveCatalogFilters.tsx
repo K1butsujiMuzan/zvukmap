@@ -1,0 +1,177 @@
+import { useEffect, useState } from 'react'
+
+import { FilterSelect } from '@/components/ui/CatalogFilter/CatalogFilter'
+import { getCatalogCities } from '@/services/music-catalog/live-catalog-client'
+import { ARTIST_KIND_OPTIONS } from '@/shared/constants/artist-filters'
+import type {
+  CatalogFilterOptions,
+  CatalogOption,
+} from '@/shared/types/live-catalog'
+import type { ArtistFilters } from '@/shared/types/music-catalog'
+import { hasArtistFilters } from '@/utils/filter-artists'
+
+import styles from '@/components/ui/CatalogFilter/CatalogFilter.module.scss'
+
+export function LiveCatalogFilters({
+  filters,
+  options,
+  loading,
+  onApply,
+  onClear,
+}: {
+  filters: ArtistFilters
+  options: CatalogFilterOptions
+  loading?: boolean
+  onApply: (filters: ArtistFilters) => void
+  onClear: () => void
+}) {
+  const [draft, setDraft] = useState(filters)
+  const regions = draft.countryCode
+    ? options.regions.filter(
+        ({ countryCode }) => countryCode === draft.countryCode
+      )
+    : options.regions
+
+  return (
+    <form
+      className={styles.filterForm}
+      onSubmit={(event) => {
+        event.preventDefault()
+        onApply(draft)
+      }}
+    >
+      <div className={styles.filterBody}>
+        <FilterSelect
+          label="Музыкальный жанр"
+          all="Все жанры"
+          options={options.genres}
+          loading={loading}
+          value={draft.genreId}
+          disabled={!options.genres.length}
+          onChange={(genreId) => setDraft({ ...draft, genreId })}
+        />
+        <fieldset className={styles.filterFields}>
+          <legend>География</legend>
+          <FilterSelect
+            label="Страна"
+            all="Все страны"
+            options={options.countries}
+            loading={loading}
+            value={draft.countryCode}
+            disabled={!options.countries.length}
+            onChange={(countryCode) =>
+              setDraft({
+                ...draft,
+                countryCode,
+                regionId: undefined,
+                cityId: undefined,
+              })
+            }
+          />
+          <FilterSelect
+            label="Регион"
+            all="Все регионы"
+            options={regions}
+            loading={loading}
+            value={draft.regionId}
+            disabled={!regions.length}
+            onChange={(regionId) =>
+              setDraft({
+                ...draft,
+                regionId,
+                cityId: regionId ? undefined : draft.cityId,
+              })
+            }
+          />
+          <CityFilter
+            key={`${draft.countryCode ?? ''}:${draft.regionId ?? ''}`}
+            countryCode={draft.countryCode}
+            regionId={draft.regionId}
+            cityId={draft.cityId}
+            onChange={(cityId) => setDraft({ ...draft, cityId })}
+          />
+        </fieldset>
+        <FilterSelect
+          label="Тип исполнителя"
+          all="Все исполнители"
+          options={ARTIST_KIND_OPTIONS}
+          value={draft.kind}
+          onChange={(kind) => setDraft({ ...draft, kind })}
+        />
+      </div>
+      <div className={styles.filterFooter}>
+        <div className={styles.filterActions}>
+          <button type="submit" className={styles.apply}>
+            Применить
+          </button>
+          <button
+            type="button"
+            className={styles.more}
+            disabled={!hasArtistFilters(draft) && !hasArtistFilters(filters)}
+            onClick={() => {
+              setDraft({})
+              onClear()
+            }}
+          >
+            Сбросить
+          </button>
+        </div>
+      </div>
+    </form>
+  )
+}
+
+function CityFilter({
+  countryCode,
+  regionId,
+  cityId,
+  onChange,
+}: {
+  countryCode?: string
+  regionId?: string
+  cityId?: string
+  onChange: (cityId?: string) => void
+}) {
+  const [cities, setCities] = useState<CatalogOption[]>()
+  const [hasError, setHasError] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getCatalogCities({ countryCode, regionId }, controller.signal)
+      .then(setCities)
+      .catch(() => {
+        if (!controller.signal.aborted) setHasError(true)
+      })
+    return () => controller.abort()
+  }, [countryCode, regionId, attempt])
+
+  return (
+    <>
+      <FilterSelect
+        label="Город"
+        all="Все города"
+        loading={!cities && !hasError}
+        options={cities ?? []}
+        value={cityId}
+        disabled={!cities}
+        onChange={onChange}
+      />
+      {hasError && (
+        <div className={styles.status} role="status">
+          <p>Не удалось загрузить города.</p>
+          <button
+            type="button"
+            className={styles.more}
+            onClick={() => {
+              setHasError(false)
+              setAttempt((current) => current + 1)
+            }}
+          >
+            Повторить
+          </button>
+        </div>
+      )}
+    </>
+  )
+}

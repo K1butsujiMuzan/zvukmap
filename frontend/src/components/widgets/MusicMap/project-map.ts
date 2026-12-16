@@ -18,6 +18,14 @@ const projection = geoNaturalEarth1()
   .fitSize([WORLD_WIDTH, WORLD_HEIGHT], { type: 'Sphere' })
 const path = geoPath(projection).digits(3)
 
+export function projectMapPoint(coordinates: MapPoint) {
+  return projection(coordinates)
+}
+
+export function projectMapLine(coordinates: MapPoint[]) {
+  return path({ type: 'LineString', coordinates }) ?? ''
+}
+
 function projectArea(geometry: Geometry, label: MapPoint) {
   // The main polygon gives the camera a useful centre for countries with overseas territories.
   const mainPolygon =

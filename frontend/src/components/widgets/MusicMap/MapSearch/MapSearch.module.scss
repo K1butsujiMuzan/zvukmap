@@ -3,9 +3,15 @@
   position: absolute;
   z-index: 2;
   inset-block: var(--sidebar-block-start)
-    calc(max(16px, env(safe-area-inset-bottom)) + var(--map-tool-bottom-gap));
+    calc(
+      max(16px, env(safe-area-inset-bottom)) + var(--map-tool-bottom-gap) +
+        var(--map-panel-block-offset, 0px)
+    );
   inset-inline: max(var(--layout-gutter), env(safe-area-inset-left))
-    max(16px, env(safe-area-inset-right));
+    calc(
+      max(16px, env(safe-area-inset-right)) +
+        var(--map-panel-inline-offset, 0px)
+    );
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -86,6 +92,10 @@
   gap: 4px;
 
   button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     min-block-size: 34px;
     border: 0;
     border-block-end: 2px solid var(--color-border);
@@ -99,6 +109,18 @@
       color: var(--color-accent);
     }
   }
+}
+
+.filterCount {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 19px;
+  min-block-size: 19px;
+  padding-inline: 4px;
+  border-radius: 99px;
+  color: var(--color-dark);
+  background: var(--color-cyan);
+  font-size: 12px;
 }
 
 .field {
@@ -135,6 +157,19 @@
     border-color: transparent;
     background: transparent;
   }
+}
+
+.searchOptions {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.sort {
+  --select-block-size: 34px;
+  --select-background: var(--color-surface-raised);
+  justify-self: end;
+  inline-size: min(100%, 174px);
 }
 
 .categories {
@@ -268,7 +303,10 @@
 @media (width <= 680px) {
   .search {
     inset-block-end: min(
-      calc(max(16px, env(safe-area-inset-bottom)) + var(--map-tool-bottom-gap)),
+      calc(
+        max(16px, env(safe-area-inset-bottom)) + var(--map-tool-bottom-gap) +
+          var(--map-panel-block-offset, 0px)
+      ),
       max(0px, calc(100% - var(--sidebar-block-start) - 48px))
     );
     inset-inline-end: max(var(--layout-gutter), env(safe-area-inset-right));
@@ -277,7 +315,15 @@
 
   .panel {
     flex: 0 1 auto;
-    inline-size: min(320px, 100%);
+    inline-size: min(
+      320px,
+      calc(
+        100% - var(--map-panel-inline-offset, 0px) - var(
+            --map-search-controls-clearance,
+            0px
+          )
+      )
+    );
     min-block-size: 0;
     overflow: auto;
   }

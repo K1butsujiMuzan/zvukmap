@@ -205,6 +205,7 @@
 }
 
 .mediaFilters {
+  --select-block-size: 38px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(115px, 0.55fr) minmax(
       115px,
@@ -212,7 +213,11 @@
     );
   gap: 8px;
 
-  :is(input, select) {
+  &[data-fields='2'] {
+    grid-template-columns: minmax(0, 1fr) minmax(115px, 0.55fr);
+  }
+
+  input {
     min-inline-size: 0;
     min-block-size: 38px;
     padding: 6px 9px;
@@ -259,19 +264,6 @@
     min-inline-size: 28px;
     min-block-size: 26px;
   }
-}
-
-.trackName {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.trackCover {
-  flex: none;
-  inline-size: 31px;
-  block-size: 31px;
-  border-radius: 5px;
 }
 
 .releaseGrid {

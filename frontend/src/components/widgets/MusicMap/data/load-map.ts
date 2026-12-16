@@ -46,3 +46,8 @@ export async function loadDetails() {
 
 export type MapData = Awaited<ReturnType<typeof loadMap>>
 export type MapDetails = Awaited<ReturnType<typeof loadDetails>>
+
+export async function hasMapCity(id: string) {
+  const { default: cities } = await import('./cities.json')
+  return cities.some((city) => city.id === id)
+}

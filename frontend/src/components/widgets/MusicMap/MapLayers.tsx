@@ -25,7 +25,7 @@ type Props = {
   layerCounts?: MapLayerCounts
   hasFilters: boolean
   selected?: MapPlace
-  onSelect?: (place: MapPlace, bounds?: MapBounds) => void
+  onSelect?: (place: MapPlace) => void
 }
 
 function overlaps(
@@ -180,7 +180,7 @@ export function MapLayers({
         ? world.countries.find(({ place }) => place.id === selected.id)
         : undefined
 
-  function placeControl(place: MapPlace, bounds?: MapBounds, tabIndex = 0) {
+  function placeControl(place: MapPlace, tabIndex = 0) {
     if (!onSelect) {
       return { 'aria-hidden': true }
     }
@@ -190,11 +190,11 @@ export function MapLayers({
       'aria-label': place.name,
       'aria-pressed': selected?.id === place.id,
       tabIndex,
-      onClick: () => onSelect(place, bounds),
+      onClick: () => onSelect(place),
       onKeyDown: (event: KeyboardEvent<SVGElement>) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
-          onSelect(place, bounds)
+          onSelect(place)
         }
       },
     }
@@ -204,7 +204,7 @@ export function MapLayers({
     <>
       <g transform={view.toString()}>
         <path className={styles.grid} d={world.grid} aria-hidden="true" />
-        {countries.map(({ place, path, focusBounds }) => (
+        {countries.map(({ place, path }) => (
           <path
             key={place.id}
             className={styles.country}
@@ -212,12 +212,11 @@ export function MapLayers({
             data-country={place.id}
             {...placeControl(
               place,
-              focusBounds,
               zoomLevel >= 1.65 && regions.length ? -1 : 0
             )}
           />
         ))}
-        {regions.map(({ place, path, focusBounds }) => {
+        {regions.map(({ place, path }) => {
           const count = isRegionLayer ? countAt(place.id) : 0
           const description =
             isRegionLayer && layerCounts ? countDescription(count) : undefined
@@ -233,7 +232,7 @@ export function MapLayers({
                   ? ({ '--region-intensity': `${intensity}%` } as CSSProperties)
                   : undefined
               }
-              {...placeControl(place, focusBounds)}
+              {...placeControl(place)}
               aria-description={onSelect ? description : undefined}
             >
               {description && (
