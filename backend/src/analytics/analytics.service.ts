@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AggregateCache } from './aggregate-cache.js';
 import { rankingDefaultLimit } from './analytics.dto.js';
 import type {
   CompareQuery,
@@ -52,6 +53,10 @@ function genreCoverage(
 
 @Injectable()
 export class AnalyticsService {
+  private readonly overviews = new AggregateCache<OverviewResponse>(1);
+  private readonly ranks = new AggregateCache<RankingsResponse>(48);
+  private readonly comparisons = new AggregateCache<CompareResponse>(16);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async countArtists(
@@ -78,8 +83,8 @@ export class AnalyticsService {
   }
 
   overview(): Promise<OverviewResponse> {
-    return this.prisma.$transaction(async (tx) => {
-      const [row] = await tx.$queryRaw<OverviewRow[]>(overviewStats());
+    return this.overviews.get('world', async () => {
+      const [row] = await this.prisma.$queryRaw<OverviewRow[]>(overviewStats());
       const artistCount = Number(row.artistCount);
       if (!artistCount)
         return {
@@ -101,7 +106,7 @@ export class AnalyticsService {
         },
         genres: { ...genreCoverage(row, artistCount), items: row.genres },
       };
-    }, readSnapshot);
+    });
   }
 
   rankings(query: RankingsQuery): Promise<RankingsResponse> {
@@ -115,19 +120,19 @@ export class AnalyticsService {
         'The requested level is not below the parent level',
       );
 
-    return this.prisma.$transaction(async (tx) => {
-      const genreIds = [...new Set(query.genreIds)];
-      const filters = {
-        genreIds,
-        artistKinds: [...new Set(query.artistKinds)],
-      };
-      await this.validateGenres(genreIds, tx);
+    const genreIds = [...new Set(query.genreIds)].sort();
+    const artistKinds = [...new Set(query.artistKinds)].sort();
+    const filters = { genreIds, artistKinds };
+    const load = async (
+      db: Prisma.TransactionClient,
+    ): Promise<RankingsResponse> => {
+      await this.validateGenres(genreIds, db);
       let parent: { kind: 'country' | 'region'; id: number } | undefined;
       if (
         (parentKind === 'country' || parentKind === 'region') &&
         parentId !== undefined
       ) {
-        const area = await tx.geoArea.findUnique({
+        const area = await db.geoArea.findUnique({
           where: {
             kind_mapId: { kind: parentKind.toUpperCase(), mapId: parentId },
           },
@@ -137,7 +142,7 @@ export class AnalyticsService {
         parent = { kind: parentKind, id: area.id };
       }
 
-      const rows = await tx.$queryRaw<RankingRow[]>(
+      const rows = await db.$queryRaw<RankingRow[]>(
         rankingStats(
           { kind: kind.toUpperCase(), parent },
           filters,
@@ -159,37 +164,46 @@ export class AnalyticsService {
           };
         }),
       };
-    }, readSnapshot);
+    };
+    return this.ranks.get(
+      JSON.stringify([
+        kind,
+        parentKind,
+        parentId,
+        metric,
+        limit,
+        genreIds,
+        artistKinds,
+      ]),
+      () =>
+        parentKind || genreIds.length
+          ? this.prisma.$transaction(load, readSnapshot)
+          : load(this.prisma),
+    );
   }
 
   compare({ kind, ids }: CompareQuery): Promise<CompareResponse> {
-    return this.prisma.$transaction(async (tx) => {
-      const areas = await tx.geoArea.findMany({
-        where: { kind: kind.toUpperCase(), mapId: { in: ids } },
-        select: { id: true, name: true, mapId: true },
-      });
-      if (areas.length !== ids.length)
+    return this.comparisons.get(JSON.stringify([kind, ids]), async () => {
+      const rows = await this.prisma.$queryRaw<ComparisonRow[]>(
+        comparisonStats(kind.toUpperCase(), ids),
+      );
+      if (rows.length !== ids.length)
         throw new NotFoundException(
           'Territory not found at the requested level',
         );
 
-      const rows = await tx.$queryRaw<ComparisonRow[]>(
-        comparisonStats(areas.map(({ id }) => id)),
-      );
-      const rowsById = new Map(rows.map((row) => [row.areaId, row]));
-      const areasByMapId = new Map(areas.map((area) => [area.mapId, area]));
+      const rowsById = new Map(rows.map((row) => [row.id, row]));
       return {
         kind,
         genreAxis: rows[0].series.map(({ id, name }) => ({ id, name })),
         items: ids.map((id) => {
-          const area = areasByMapId.get(id);
-          const row = area && rowsById.get(area.id);
-          if (!area || !row)
+          const row = rowsById.get(id);
+          if (!row)
             throw new Error('Compared territory is missing from the snapshot');
           const count = Number(row.artistCount);
           const types = count ? artistTypes(row) : null;
           return {
-            area: { id, name: area.name },
+            area: { id, name: row.name },
             artistCount: count || null,
             artistTypes: types,
             artistTypeShares: types && {
@@ -207,6 +221,6 @@ export class AnalyticsService {
           };
         }),
       };
-    }, readSnapshot);
+    });
   }
 }

@@ -53,6 +53,9 @@ describe('HTTP and authentication (e2e)', () => {
   });
 
   describe('public map API', () => {
+    beforeAll(() => vi.useFakeTimers({ toFake: ['performance'] }));
+    afterAll(() => vi.useRealTimers());
+
     const sourceCode = `map-${randomUUID()}`;
     const countryCode = `${sourceCode}-atlas`;
     const regionId = `${sourceCode}-region`;
@@ -227,6 +230,8 @@ describe('HTTP and authentication (e2e)', () => {
             evidenceRef: 'test',
           },
         });
+        expect((await overview()).body).toEqual(before);
+        vi.advanceTimersByTime(30_000);
         const after = (await overview()).body;
         expect(after).toEqual({
           ...before,
@@ -1272,6 +1277,7 @@ describe('HTTP and authentication (e2e)', () => {
         '1',
       ]);
       expect(ranked[0].measuredAt).toBe(observedAt.toISOString());
+      vi.advanceTimersByTime(30_000);
       const top = await request(server)
         .get('/api/analytics/compare')
         .query({ kind: 'city', ids: [cityId, emptyId] })
