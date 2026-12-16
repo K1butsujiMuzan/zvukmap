@@ -10,6 +10,7 @@ import type {
   Artist,
   ArtistFilters,
   MusicCatalog,
+  MusicGenre,
 } from '@/shared/types/music-catalog'
 import { analyticsUrl } from '@/utils/analytics-url'
 import { filterArtists } from '@/utils/filter-artists'
@@ -38,7 +39,9 @@ import styles from './MusicMap.module.scss'
 
 const EMPTY_ARTISTS: readonly Artist[] = []
 
-type MapResults = { kind: 'place'; place: MapPlace } | { kind: 'genre' }
+type MapResults =
+  | { kind: 'place'; place: MapPlace; genre?: MusicGenre | null }
+  | { kind: 'genre' }
 
 type PreviewSelection = {
   kind: 'artist'
@@ -105,13 +108,6 @@ export function MusicMap() {
   const filteredArtists = useMemo(
     () => filterArtists(catalogArtists, filters),
     [catalogArtists, filters]
-  )
-  const artistsWithoutGenreFilter = useMemo(
-    () =>
-      filters.genreId
-        ? filterArtists(catalogArtists, { ...filters, genreId: undefined })
-        : filteredArtists,
-    [catalogArtists, filteredArtists, filters]
   )
   const catalogCities = useMemo(
     () => countArtistsByCity(filteredArtists),
@@ -198,9 +194,13 @@ export function MusicMap() {
     )
   }
 
-  function selectPlace(place: MapPlace, bounds?: MapBounds) {
+  function selectPlace(
+    place: MapPlace,
+    bounds?: MapBounds,
+    genre?: MusicGenre | null
+  ) {
     if (place.kind !== 'country') showLayerLevel(place.kind)
-    setSelected({ kind: 'place', place })
+    setSelected({ kind: 'place', place, genre })
     if (bounds) {
       navigation.focusBounds(bounds)
     }
@@ -266,9 +266,9 @@ export function MusicMap() {
     )
   }
 
-  function selectCatalogCity(city: CatalogCity) {
-    const projectedCity = getProjectedCity(city.place.id)
-    selectPlace(projectedCity?.place ?? city.place)
+  function selectCity(city: CatalogCity['place'], genre?: MusicGenre | null) {
+    const projectedCity = getProjectedCity(city.id)
+    selectPlace(projectedCity?.place ?? city, undefined, genre)
     if (projectedCity) {
       navigation.focusPoint(projectedCity.position)
     }
@@ -457,7 +457,7 @@ export function MusicMap() {
           cities={catalogCities}
           filters={filters}
           analyticsHref={analyticsUrl({ ...filters, tab: 'genres' })}
-          onSelectCity={selectCatalogCity}
+          onSelectCity={({ place }) => selectCity(place)}
           onSelectArtist={(artist) => openArtist(artist, { kind: 'genre' })}
           onClear={() => {
             clearGenre()
@@ -468,24 +468,13 @@ export function MusicMap() {
       )}
       {visibleSelection && (
         <PlaceResults
+          key={`${visibleSelection.place.kind}:${visibleSelection.place.id}`}
           place={visibleSelection.place}
-          artistsWithoutGenreFilter={artistsWithoutGenreFilter}
-          filteredArtists={filteredArtists}
           activeGenre={activeGenre}
+          initialGenre={visibleSelection.genre}
           filters={filters}
-          isCatalogLoading={!catalog}
-          catalogError={catalogError}
-          onRetry={retryMapData}
           onClose={closeResults}
-          onSelectArtist={(artist) => openArtist(artist, visibleSelection)}
-          onSelectGenre={({ id }) =>
-            setFilters((current) => ({
-              ...current,
-              genreId: current.genreId === id ? undefined : id,
-            }))
-          }
-          onClearGenre={clearGenre}
-          onSelectCity={selectCatalogCity}
+          onSelectCity={selectCity}
         />
       )}
       {visibleArtist && (
@@ -500,7 +489,7 @@ export function MusicMap() {
             selectPlace(visibleArtist.city)
             viewport.current?.focus()
           }}
-          onSelectGenre={(genreId) => applyFilters({ ...filters, genreId })}
+          onSelectGenre={({ id }) => applyFilters({ ...filters, genreId: id })}
         />
       )}
       <span className={styles.announcement} aria-live="polite">

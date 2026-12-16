@@ -1,8 +1,12 @@
+import { useState } from 'react'
+
 import type { MusicGenre } from '@/shared/types/music-catalog'
 
 import mapStyles from '../MusicMap.module.scss'
 import { CatalogCountList } from './CatalogSummary'
 import styles from './CatalogSummary.module.scss'
+
+const genrePageSize = 5
 
 export function CatalogGenreFilter({
   genres,
@@ -12,11 +16,12 @@ export function CatalogGenreFilter({
   onClear,
 }: {
   genres: readonly { genre: MusicGenre; count: number }[]
-  artistCount: number
+  artistCount?: number
   activeGenre?: MusicGenre
   onSelect: (genre: MusicGenre) => void
   onClear: () => void
 }) {
+  const [limit, setLimit] = useState(genrePageSize)
   if (!genres.length && !activeGenre) return null
 
   const totalGenreEntries = genres.reduce(
@@ -36,7 +41,7 @@ export function CatalogGenreFilter({
       </div>
       {genres.length > 0 && (
         <CatalogCountList
-          rows={genres.map(({ genre, count }) => ({
+          rows={genres.slice(0, limit).map(({ genre, count }) => ({
             id: genre.id,
             name: genre.name,
             count,
@@ -45,7 +50,16 @@ export function CatalogGenreFilter({
           }))}
         />
       )}
-      {totalGenreEntries > artistCount && (
+      {genres.length > limit && (
+        <button
+          type="button"
+          className={styles.action}
+          onClick={() => setLimit((value) => value + genrePageSize)}
+        >
+          Показать ещё жанры
+        </button>
+      )}
+      {artistCount !== undefined && totalGenreEntries > artistCount && (
         <p className={styles.genreNote}>
           Исполнитель может относиться к нескольким жанрам.
         </p>

@@ -135,15 +135,17 @@ function PartnerCard({
           </ul>
         )}
         <div className={styles.partnerLinks}>
-          <Link
-            className={styles.textLink}
-            href={artistProfileUrl(artist.id, {
-              cityId: artist.origin.cityId,
-              genreId,
-            })}
-          >
-            Профиль →
-          </Link>
+          {!artist.isDemo && (
+            <Link
+              className={styles.textLink}
+              href={artistProfileUrl(artist.id, {
+                cityId: artist.origin.cityId,
+                genreId,
+              })}
+            >
+              Профиль →
+            </Link>
+          )}
           {artist.listenUrl && (
             <a
               className={styles.textLink}

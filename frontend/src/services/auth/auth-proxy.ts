@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 
-const API_ORIGIN = 'https://zvukmap-api.duckdns.org'
+import { apiUrl } from '@/services/api-url'
 
 const methods = {
   'get-session': 'GET',
@@ -74,10 +74,7 @@ export async function proxyAuth(
   if (cookie) headers.set('Cookie', cookie)
 
   try {
-    const url = new URL(
-      `/api/auth/${endpoint}`,
-      process.env.ZVUKMAP_API_URL || API_ORIGIN
-    )
+    const url = apiUrl(`/api/auth/${endpoint}`)
     const upstream = await fetch(url, {
       method,
       headers,

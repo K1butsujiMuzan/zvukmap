@@ -9,7 +9,8 @@ const shareFormat = new Intl.NumberFormat('ru-RU', {
 export const formatCount = (value: number) => countFormat.format(value)
 export const formatShare = (value: number) => shareFormat.format(value)
 
-export function formatTrackDuration(seconds: number) {
+export function formatTrackDuration(seconds?: number) {
+  if (seconds === undefined) return '—'
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 

@@ -4,10 +4,14 @@ import { useEffect, useRef, useState } from 'react'
 import { getArtistProfile } from '@/services/music-catalog/get-artist-profile'
 import { ARTIST_KIND_LABELS } from '@/shared/constants/artist-filters'
 import type {
-  Artist,
+  CatalogArtist,
+  CatalogArtistPreview,
+} from '@/shared/types/live-catalog'
+import type { MapPlace } from '@/shared/types/map-place'
+import type {
   ArtistFilters,
   ArtistLink,
-  ArtistProfile,
+  MusicGenre,
 } from '@/shared/types/music-catalog'
 import { artistProfileUrl } from '@/utils/artist-catalog-url'
 import { formatTrackDuration } from '@/utils/catalog-metrics'
@@ -19,7 +23,15 @@ import styles from './ArtistPreview.module.scss'
 
 type ProfileDetails =
   | { status: 'loading' | 'missing' | 'error' }
-  | { status: 'ready'; profile: ArtistProfile }
+  | {
+      status: 'ready'
+      profile: CatalogArtistPreview & { bio?: readonly string[] }
+    }
+
+type PreviewLoader = (
+  id: string,
+  signal: AbortSignal
+) => Promise<(CatalogArtistPreview & { bio?: readonly string[] }) | undefined>
 
 export function ArtistPreview({
   artist,
@@ -29,14 +41,16 @@ export function ArtistPreview({
   onClose,
   onShowCity,
   onSelectGenre,
+  loadProfile = getArtistProfile,
 }: {
-  artist: Artist
+  artist: CatalogArtist
   filters: ArtistFilters
   backLabel: string
   onBack: () => void
   onClose: () => void
-  onShowCity: () => void
-  onSelectGenre: (genreId: string) => void
+  onShowCity: (city: Extract<MapPlace, { kind: 'city' }>) => void
+  onSelectGenre: (genre: MusicGenre) => void
+  loadProfile?: PreviewLoader
 }) {
   const [details, setDetails] = useState<ProfileDetails>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -47,30 +61,43 @@ export function ArtistPreview({
   }, [])
 
   useEffect(() => {
-    let active = true
-    getArtistProfile(artist.id)
+    const controller = new AbortController()
+    loadProfile(artist.id, controller.signal)
       .then((profile) => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setDetails(
             profile ? { status: 'ready', profile } : { status: 'missing' }
           )
         }
       })
       .catch(() => {
-        if (active) setDetails({ status: 'error' })
+        if (!controller.signal.aborted) setDetails({ status: 'error' })
       })
 
-    return () => {
-      active = false
-    }
-  }, [artist.id, attempt])
+    return () => controller.abort()
+  }, [artist.id, attempt, loadProfile])
 
   const profile = details.status === 'ready' ? details.profile : undefined
   const info = profile?.artist ?? artist
   const profileUrl = artistProfileUrl(artist.id, filters)
   const tracksUrl = artistProfileUrl(artist.id, filters, 'tracks')
   const biography = profile?.bio?.[0]
-  const { cityName, regionName } = info.origin
+  const { cityId, cityName, regionId, regionName, countryCode, areaName } =
+    info.origin ?? {}
+  const city =
+    cityId && cityName && countryCode
+      ? {
+          kind: 'city' as const,
+          id: cityId,
+          name: cityName,
+          regionId,
+          countryCode,
+        }
+      : undefined
+  const location = cityName ?? areaName ?? regionName
+  const locationLabel = [location, regionName !== location && regionName]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <aside
@@ -102,19 +129,28 @@ export function ArtistPreview({
 
       <ArtistArtwork imageUrl={info.imageUrl} className={styles.cover} />
       <div className={styles.identity}>
-        <p className={mapStyles.placeKind}>{ARTIST_KIND_LABELS[info.kind]}</p>
+        <p className={mapStyles.placeKind}>
+          {info.kind ? ARTIST_KIND_LABELS[info.kind] : 'Исполнитель'}
+        </p>
         <h1 className={mapStyles.placeName}>{info.name}</h1>
-        <button
-          type="button"
-          className={styles.textButton}
-          onClick={onShowCity}
-        >
-          <MapIcon name="location" />
-          {[cityName, regionName !== cityName && regionName]
-            .filter(Boolean)
-            .join(' · ')}
-        </button>
-        {profile?.foundedYear && <p>Год основания · {profile.foundedYear}</p>}
+        {city ? (
+          <button
+            type="button"
+            className={styles.textButton}
+            onClick={() => onShowCity(city)}
+          >
+            <MapIcon name="location" />
+            {locationLabel}
+          </button>
+        ) : (
+          locationLabel && <p>{locationLabel}</p>
+        )}
+        {profile?.foundedYear !== undefined && (
+          <p>
+            {info.kind === 'group' ? 'Год основания' : 'Начало деятельности'} ·{' '}
+            {profile.foundedYear}
+          </p>
+        )}
         {info.genres.length > 0 && (
           <ul className={styles.genres} aria-label="Жанры">
             {info.genres.map(({ id, name }) => (
@@ -122,7 +158,7 @@ export function ArtistPreview({
                 <button
                   type="button"
                   aria-pressed={id === filters.genreId}
-                  onClick={() => onSelectGenre(id)}
+                  onClick={() => onSelectGenre({ id, name })}
                 >
                   {name}
                 </button>
@@ -163,22 +199,24 @@ export function ArtistPreview({
         <section className={styles.section}>
           <h2>Об исполнителе</h2>
           <p className={styles.bio}>{biography}</p>
-          <Link className={mapStyles.catalogLink} href={profileUrl}>
-            Подробнее →
-          </Link>
+          {!info.isDemo && (
+            <Link className={mapStyles.catalogLink} href={profileUrl}>
+              Подробнее →
+            </Link>
+          )}
         </section>
       )}
       {profile && (
         <section className={styles.section}>
           <div className={styles.sectionHeading}>
             <h2>Композиции</h2>
-            {profile.tracks.length > 0 && (
+            {!info.isDemo && Boolean(profile.tracks?.length) && (
               <Link className={mapStyles.catalogLink} href={tracksUrl}>
                 Все треки →
               </Link>
             )}
           </div>
-          {profile.tracks.length > 0 ? (
+          {profile.tracks?.length ? (
             <ul className={styles.tracks}>
               {profile.tracks.slice(0, 3).map((track) => (
                 <li key={track.id}>
@@ -187,7 +225,17 @@ export function ArtistPreview({
                       {track.title} <MapIcon name="external" />
                     </a>
                   ) : track.previewUrl ? (
-                    <Link href={tracksUrl}>{track.title}</Link>
+                    info.isDemo ? (
+                      <a
+                        href={track.previewUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {track.title}
+                      </a>
+                    ) : (
+                      <Link href={tracksUrl}>{track.title}</Link>
+                    )
                   ) : (
                     <span>{track.title}</span>
                   )}
@@ -198,7 +246,11 @@ export function ArtistPreview({
               ))}
             </ul>
           ) : (
-            <p className={styles.muted}>Композиции пока не добавлены.</p>
+            <p className={styles.muted}>
+              {profile.tracks === null
+                ? 'Не удалось загрузить композиции.'
+                : 'Композиции пока не добавлены.'}
+            </p>
           )}
         </section>
       )}
@@ -217,7 +269,7 @@ export function ArtistPreview({
       <ExternalLinks title="Социальные сети" links={info.socialLinks} />
       <ExternalLinks title="Сотрудничество" links={info.professionalContacts} />
 
-      {details.status !== 'missing' && (
+      {!info.isDemo && (
         <Link className={styles.profileLink} href={profileUrl}>
           Открыть профиль исполнителя →
         </Link>

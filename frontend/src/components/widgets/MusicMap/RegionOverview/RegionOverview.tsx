@@ -1,67 +1,90 @@
-import { useMemo } from 'react'
+import { useCallback, useState } from 'react'
 
-import type { Artist, MusicGenre } from '@/shared/types/music-catalog'
-import { countArtistsByGenre } from '@/utils/catalog-metrics'
+import { useCatalogResource } from '@/hooks/useCatalogResource'
+import { getRegionCities } from '@/services/music-catalog/live-catalog-client'
+import type { MapPlace } from '@/shared/types/map-place'
+import { formatCount } from '@/utils/catalog-metrics'
 
-import { CatalogGenreFilter } from '../CatalogSummary/CatalogGenreFilter'
-import {
-  CatalogCityRanking,
-  CatalogStats,
-} from '../CatalogSummary/CatalogSummary'
-import { countArtistsByCity } from '../data/catalog-geography'
-import type { CatalogCity } from '../data/catalog-geography'
-
+import { CatalogCountList } from '../CatalogSummary/CatalogSummary'
+import countStyles from '../CatalogSummary/CatalogSummary.module.scss'
 import mapStyles from '../MusicMap.module.scss'
 import styles from './RegionOverview.module.scss'
 
+const cityPageSize = 4
+
 export function RegionOverview({
-  regionalArtists,
-  visibleArtists,
-  activeGenre,
-  onSelectGenre,
-  onClearGenre,
+  id,
+  genreId,
   onSelectCity,
 }: {
-  regionalArtists: readonly Artist[]
-  visibleArtists: readonly Artist[]
-  activeGenre?: MusicGenre
-  onSelectGenre: (genre: MusicGenre) => void
-  onClearGenre: () => void
-  onSelectCity: (city: CatalogCity) => void
+  id: string
+  genreId?: string
+  onSelectCity: (place: Extract<MapPlace, { kind: 'city' }>) => void
 }) {
-  const genres = useMemo(
-    () => countArtistsByGenre(regionalArtists),
-    [regionalArtists]
+  const [limit, setLimit] = useState(cityPageSize)
+  const load = useCallback(
+    (signal: AbortSignal) => getRegionCities(id, genreId, signal),
+    [id, genreId]
   )
-  const cities = useMemo(
-    () => countArtistsByCity(visibleArtists),
-    [visibleArtists]
-  )
+  const { result, retry } = useCatalogResource(load)
+  const data = result.status === 'ready' ? result.data : undefined
+
   return (
-    <>
-      <CatalogStats
-        items={[
-          { label: 'Исполнители', value: visibleArtists.length },
-          { label: 'Города', value: cities.size },
-        ]}
-      />
-      <CatalogGenreFilter
-        genres={genres}
-        artistCount={regionalArtists.length}
-        activeGenre={activeGenre}
-        onSelect={onSelectGenre}
-        onClear={onClearGenre}
-      />
-      {cities.size > 0 && (
-        <section className={styles.section}>
-          <h2 className={mapStyles.resultsTitle}>Города каталога</h2>
-          <CatalogCityRanking
-            key={activeGenre?.id}
-            cities={cities}
-            onSelectCity={onSelectCity}
-          />
-        </section>
+    <section className={styles.section}>
+      <h2 className={mapStyles.resultsTitle}>
+        Города региона{data && ` · ${formatCount(data.childrenCount)}`}
+      </h2>
+      {result.status === 'loading' && (
+        <p className={mapStyles.empty} role="status">
+          Загружаем города…
+        </p>
       )}
-    </>
+      {result.status === 'error' && (
+        <div className={mapStyles.empty} role="status">
+          <p>Не удалось загрузить список городов.</p>
+          <button
+            type="button"
+            className={mapStyles.artistOrigin}
+            onClick={retry}
+          >
+            Повторить
+          </button>
+        </div>
+      )}
+      {data &&
+        (data.items.length > 0 ? (
+          <>
+            <CatalogCountList
+              ordered
+              rows={data.items.slice(0, limit).map(({ place, count }) => ({
+                id: place.id,
+                name: place.name,
+                count,
+                onSelect: () => onSelectCity(place),
+              }))}
+            />
+            {data.items.length > limit ? (
+              <button
+                type="button"
+                className={countStyles.action}
+                onClick={() => setLimit((value) => value + cityPageSize)}
+              >
+                Показать ещё города
+              </button>
+            ) : (
+              data.hasMore && (
+                <p className={mapStyles.empty}>
+                  Показано городов — {data.items.length} из {data.childrenCount}
+                  .
+                </p>
+              )
+            )}
+          </>
+        ) : (
+          <p className={mapStyles.empty}>
+            Города региона пока отсутствуют в каталоге.
+          </p>
+        ))}
+    </section>
   )
 }

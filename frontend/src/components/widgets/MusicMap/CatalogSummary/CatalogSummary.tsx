@@ -12,7 +12,7 @@ const CITY_PAGE_SIZE = 8
 type CountRow = {
   id: string
   name: string
-  count: number
+  count: number | null
   isSelected?: boolean
   onSelect: () => void
 }
@@ -41,7 +41,7 @@ export function CatalogCountList({
   rows: readonly CountRow[]
   ordered?: boolean
 }) {
-  const maxCount = rows.reduce((max, row) => Math.max(max, row.count), 1)
+  const maxCount = rows.reduce((max, row) => Math.max(max, row.count ?? 0), 1)
   const List = ordered ? 'ol' : 'ul'
 
   return (
@@ -55,12 +55,21 @@ export function CatalogCountList({
             onClick={row.onSelect}
           >
             <span>{row.name}</span>
-            <span className={styles.bar} aria-hidden="true">
-              <span
-                style={{ inlineSize: `${(row.count / maxCount) * 100}%` }}
-              />
-            </span>
-            <strong>{row.count}</strong>
+            {row.count === null ? (
+              <>
+                <span aria-hidden="true" />
+                <strong aria-label="Количество неизвестно">—</strong>
+              </>
+            ) : (
+              <>
+                <span className={styles.bar} aria-hidden="true">
+                  <span
+                    style={{ inlineSize: `${(row.count / maxCount) * 100}%` }}
+                  />
+                </span>
+                <strong>{formatCount(row.count)}</strong>
+              </>
+            )}
           </button>
         </li>
       ))}

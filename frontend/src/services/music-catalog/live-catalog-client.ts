@@ -1,0 +1,149 @@
+import type {
+  CatalogArtist,
+  CatalogArtistPreview,
+  CatalogFilterOptions,
+  CatalogOption,
+  CatalogPage,
+  CatalogRegionCities,
+  CatalogRelease,
+  CatalogTerritoryKind,
+  CatalogTerritoryStats,
+} from '@/shared/types/live-catalog'
+import type {
+  ArtistFilters,
+  MusicRelease,
+  MusicTrack,
+} from '@/shared/types/music-catalog'
+import { artistCatalogQuery } from '@/utils/artist-catalog-url'
+
+export class CatalogRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`Catalog request failed with ${status}`)
+  }
+}
+
+async function request<T>(
+  path: string,
+  signal: AbortSignal,
+  params?: URLSearchParams
+) {
+  const query = params?.toString()
+  const response = await fetch(
+    `/api/catalog/${path}${query ? `?${query}` : ''}`,
+    { signal }
+  )
+  if (!response.ok) throw new CatalogRequestError(response.status)
+  return (await response.json()) as T
+}
+
+function pageParams(cursor?: string) {
+  return cursor ? new URLSearchParams({ cursor }) : undefined
+}
+
+export function getCatalogArtists(
+  query: string,
+  cursor: string | undefined,
+  signal: AbortSignal
+) {
+  const params = new URLSearchParams(query)
+  if (cursor) params.set('cursor', cursor)
+  return request<CatalogPage<CatalogArtist>>('artists', signal, params)
+}
+
+export function getCatalogOptions(signal: AbortSignal) {
+  return request<CatalogFilterOptions>('filters', signal)
+}
+
+export function getTerritoryStats(
+  kind: CatalogTerritoryKind,
+  id: string,
+  signal: AbortSignal
+) {
+  return request<CatalogTerritoryStats>(
+    `territories/${kind}/${encodeURIComponent(id)}/stats`,
+    signal
+  )
+}
+
+export function getRegionCities(
+  id: string,
+  genreId: string | undefined,
+  signal: AbortSignal
+) {
+  return request<CatalogRegionCities>(
+    `territories/region/${encodeURIComponent(id)}/cities`,
+    signal,
+    artistCatalogQuery({ genreId })
+  )
+}
+
+export async function getArtistPreview(artistId: string, signal: AbortSignal) {
+  try {
+    return await request<CatalogArtistPreview>(
+      `artists/${encodeURIComponent(artistId)}/preview`,
+      signal
+    )
+  } catch (error) {
+    if (!(error instanceof CatalogRequestError) || error.status !== 404)
+      throw error
+  }
+}
+
+export function getCatalogCities(
+  geography: Pick<ArtistFilters, 'countryCode' | 'regionId'>,
+  signal: AbortSignal
+) {
+  return request<CatalogOption[]>(
+    'cities',
+    signal,
+    artistCatalogQuery(geography)
+  )
+}
+
+export function getRecordings(
+  artistId: string,
+  cursor: string | undefined,
+  signal: AbortSignal
+) {
+  return request<CatalogPage<MusicTrack>>(
+    `artists/${encodeURIComponent(artistId)}/recordings`,
+    signal,
+    pageParams(cursor)
+  )
+}
+
+export function getReleases(
+  artistId: string,
+  cursor: string | undefined,
+  signal: AbortSignal
+) {
+  return request<CatalogPage<MusicRelease>>(
+    `artists/${encodeURIComponent(artistId)}/release-groups`,
+    signal,
+    pageParams(cursor)
+  )
+}
+
+export function getRelease(
+  artistId: string,
+  groupId: string,
+  signal: AbortSignal
+) {
+  return request<CatalogRelease>(
+    `artists/${encodeURIComponent(artistId)}/release-group/${encodeURIComponent(groupId)}`,
+    signal
+  )
+}
+
+export function getReleaseTracks(
+  artistId: string,
+  editionId: string,
+  cursor: string | undefined,
+  signal: AbortSignal
+) {
+  return request<CatalogPage<MusicTrack>>(
+    `artists/${encodeURIComponent(artistId)}/releases/${encodeURIComponent(editionId)}/tracks`,
+    signal,
+    pageParams(cursor)
+  )
+}

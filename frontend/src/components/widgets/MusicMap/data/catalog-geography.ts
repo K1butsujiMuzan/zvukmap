@@ -30,19 +30,6 @@ export function countArtistsByCity(artists: readonly Artist[]) {
   return cities
 }
 
-export function getArtistsAtPlace(artists: readonly Artist[], place: MapPlace) {
-  switch (place.kind) {
-    case 'city':
-      return artists.filter(({ origin }) => origin.cityId === place.id)
-    case 'region':
-      return artists.filter(({ origin }) => origin.regionId === place.id)
-    case 'country':
-      return artists.filter(
-        ({ origin }) => origin.countryCode === place.countryCode
-      )
-  }
-}
-
 export function rankCatalogCities(cities: ReadonlyMap<string, CatalogCity>) {
   return [...cities.values()].sort(
     (a, b) =>

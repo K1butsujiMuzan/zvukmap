@@ -1,7 +1,7 @@
 import Link from 'next/link'
 
 import { ARTIST_KIND_LABELS } from '@/shared/constants/artist-filters'
-import type { Artist } from '@/shared/types/music-catalog'
+import type { CatalogArtist } from '@/shared/types/live-catalog'
 
 import { ArtistArtwork } from './ArtistArtwork'
 import styles from './Artists.module.scss'
@@ -11,25 +11,30 @@ export function ArtistCard({
   href,
   compact = false,
 }: {
-  artist: Artist
+  artist: CatalogArtist
   href: string
   compact?: boolean
 }) {
   const Heading = compact ? 'h3' : 'h2'
+  const { origin } = artist
+  const location = origin?.cityName ?? origin?.areaName ?? origin?.regionName
 
   return (
     <article className={styles.card} data-compact={compact || undefined}>
       <ArtistArtwork imageUrl={artist.imageUrl} className={styles.cover} />
       <div className={styles.cardBody}>
         <Heading className={styles.name}>{artist.name}</Heading>
-        <p className={styles.artistType}>{ARTIST_KIND_LABELS[artist.kind]}</p>
-        <p className={styles.origin}>
-          {artist.origin.cityName}
-          {artist.origin.regionName &&
-          artist.origin.regionName !== artist.origin.cityName
-            ? ` · ${artist.origin.regionName}`
-            : ''}
+        <p className={styles.artistType}>
+          {artist.kind ? ARTIST_KIND_LABELS[artist.kind] : 'Исполнитель'}
         </p>
+        {location && (
+          <p className={styles.origin}>
+            {location}
+            {origin?.regionName &&
+              origin.regionName !== location &&
+              ` · ${origin.regionName}`}
+          </p>
+        )}
         {artist.genres.length > 0 && (
           <ul className={styles.genres} aria-label="Жанры">
             {artist.genres.map((genre) => (
@@ -65,13 +70,15 @@ export function ArtistCard({
               </a>
             ))}
           </div>
-          <Link
-            className={styles.profileLink}
-            href={href}
-            aria-label={`Открыть профиль «${artist.name}»`}
-          >
-            Открыть профиль →
-          </Link>
+          {!artist.isDemo && (
+            <Link
+              className={styles.profileLink}
+              href={href}
+              aria-label={`Открыть профиль «${artist.name}»`}
+            >
+              Открыть профиль →
+            </Link>
+          )}
         </div>
       </div>
     </article>

@@ -1,10 +1,12 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { connection } from 'next/server'
 import { Suspense } from 'react'
 
-import { getArtistProfile } from '@/services/music-catalog/get-artist-profile'
+import { getCatalogProfile } from '@/services/music-catalog/live-catalog-api'
 import { PAGES_CONFIG } from '@/shared/configs/pages.config'
 
+import { hasMapCity } from '../../MusicMap/data/load-map'
 import { ArtistProfileView } from './ArtistProfileView'
 
 import styles from './ArtistProfile.module.scss'
@@ -42,8 +44,16 @@ async function ProfileData({
   params: Promise<{ artistId: string }>
 }) {
   const { artistId } = await params
-  const profile = await getArtistProfile(artistId)
+  await connection()
+  const profile = await getCatalogProfile(artistId)
   if (!profile) notFound()
 
-  return <ArtistProfileView profile={profile} />
+  const cityId = profile.artist.origin?.cityId
+  return (
+    <ArtistProfileView
+      key={profile.artist.id}
+      profile={profile}
+      showCityMapLinks={cityId ? await hasMapCity(cityId) : false}
+    />
+  )
 }

@@ -16,6 +16,8 @@ export function filterArtists(
     (artist) =>
       (!filters.genreId ||
         artist.genres.some(({ id }) => id === filters.genreId)) &&
+      (!filters.countryCode ||
+        artist.origin.countryCode === filters.countryCode) &&
       (!filters.regionId || artist.origin.regionId === filters.regionId) &&
       (!filters.cityId || artist.origin.cityId === filters.cityId) &&
       (!filters.kind || artist.kind === filters.kind) &&

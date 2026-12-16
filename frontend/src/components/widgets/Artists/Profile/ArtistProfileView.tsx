@@ -2,10 +2,16 @@
 
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
+import { useCatalogPages } from '@/hooks/useCatalogPages'
+import {
+  getRecordings,
+  getReleases,
+} from '@/services/music-catalog/live-catalog-client'
 import { ARTIST_KIND_LABELS } from '@/shared/constants/artist-filters'
-import type { ArtistProfile, MusicTrack } from '@/shared/types/music-catalog'
+import type { CatalogProfile } from '@/shared/types/live-catalog'
+import type { MusicTrack } from '@/shared/types/music-catalog'
 import {
   artistCatalogUrl,
   artistProfileUrl,
@@ -14,11 +20,12 @@ import {
 import { cityMapUrl, cityPassportUrl } from '@/utils/city-urls'
 
 import { ArtistArtwork } from '../ArtistArtwork'
+import { ArtistRelease } from './ArtistRelease'
 import {
+  MediaPaging,
   ProfileOverview,
   ProfileReleases,
   ProfileTracks,
-  ReleaseDetail,
 } from './ProfileMedia'
 
 import styles from './ArtistProfile.module.scss'
@@ -30,8 +37,34 @@ const tabs = [
 ] as const
 type Tab = (typeof tabs)[number]['id']
 
-export function ArtistProfileView({ profile }: { profile: ArtistProfile }) {
-  const { artist, foundedYear, tracks, releases } = profile
+export function ArtistProfileView({
+  profile,
+  showCityMapLinks,
+}: {
+  profile: CatalogProfile
+  showCityMapLinks: boolean
+}) {
+  const { artist, foundedYear } = profile
+  const { origin } = artist
+  const cityId = origin?.cityId
+  const location = origin?.cityName ?? origin?.areaName ?? origin?.regionName
+  const region =
+    origin?.regionName !== location ? origin?.regionName : undefined
+  const artistId = artist.id
+  const loadTracks = useCallback(
+    (cursor: string | undefined, signal: AbortSignal) =>
+      getRecordings(artistId, cursor, signal),
+    [artistId]
+  )
+  const loadReleases = useCallback(
+    (cursor: string | undefined, signal: AbortSignal) =>
+      getReleases(artistId, cursor, signal),
+    [artistId]
+  )
+  const trackPages = useCatalogPages(loadTracks, profile.tracks)
+  const releasePages = useCatalogPages(loadReleases, profile.releases)
+  const tracks = trackPages.page?.items ?? []
+  const releases = releasePages.page?.items ?? []
   const params = useSearchParams()
   const tab = tabs.find(({ id }) => id === params.get('tab'))?.id ?? 'overview'
   const requestedRelease = tab === 'albums' ? params.get('release') : null
@@ -71,16 +104,23 @@ export function ArtistProfileView({ profile }: { profile: ArtistProfile }) {
       <header className={styles.hero}>
         <ArtistArtwork imageUrl={artist.imageUrl} className={styles.heroArt} />
         <div className={styles.heroInfo}>
-          <p className={styles.muted}>{ARTIST_KIND_LABELS[artist.kind]}</p>
-          <h1 className={styles.artistName}>{artist.name}</h1>
-          <p className={styles.origin}>
-            {artist.origin.cityName}
-            {artist.origin.regionName &&
-              artist.origin.regionName !== artist.origin.cityName &&
-              ` · ${artist.origin.regionName}`}
+          <p className={styles.muted}>
+            {artist.kind ? ARTIST_KIND_LABELS[artist.kind] : 'Исполнитель'}
           </p>
-          {foundedYear && (
-            <p className={styles.muted}>Год основания · {foundedYear}</p>
+          <h1 className={styles.artistName}>{artist.name}</h1>
+          {location && (
+            <p className={styles.origin}>
+              {location}
+              {region && ` · ${region}`}
+            </p>
+          )}
+          {foundedYear !== undefined && (
+            <p className={styles.muted}>
+              {artist.kind === 'group'
+                ? 'Год основания'
+                : 'Начало деятельности'}{' '}
+              · {foundedYear}
+            </p>
           )}
           {artist.genres.length > 0 && (
             <ul className={styles.genres} aria-label="Жанры">
@@ -141,7 +181,7 @@ export function ArtistProfileView({ profile }: { profile: ArtistProfile }) {
 
       {playing?.previewUrl && (
         <div className={styles.player}>
-          <span>Демо-фрагмент · {playing.title}</span>
+          <span>Фрагмент · {playing.title}</span>
           <audio
             key={playing.id}
             controls
@@ -165,7 +205,8 @@ export function ArtistProfileView({ profile }: { profile: ArtistProfile }) {
         <div className={styles.media}>
           {tab === 'overview' && (
             <ProfileOverview
-              profile={profile}
+              tracks={trackPages.page ? tracks : null}
+              releases={releasePages.page ? releases : null}
               tracksUrl={viewUrl('tracks')}
               albumsUrl={viewUrl('albums')}
               releaseUrl={openRelease}
@@ -174,70 +215,101 @@ export function ArtistProfileView({ profile }: { profile: ArtistProfile }) {
           )}
           {tab === 'tracks' && (
             <ProfileTracks
-              tracks={tracks}
-              releases={releases}
+              tracks={trackPages.page ? tracks : null}
               onPlay={playTrack}
-            />
+            >
+              <MediaPaging {...trackPages} />
+            </ProfileTracks>
           )}
           {tab === 'albums' &&
-            (release ? (
-              <ReleaseDetail
-                release={release}
+            (requestedRelease ? (
+              <ArtistRelease
+                key={requestedRelease}
+                artistId={artistId}
+                groupId={requestedRelease}
+                knownRelease={release}
                 artistName={artist.name}
-                tracks={tracks.filter(
-                  (track) => track.releaseId === release.id
-                )}
                 backUrl={viewUrl('albums')}
                 onPlay={playTrack}
               />
             ) : (
               <ProfileReleases
-                releases={releases}
-                tracks={tracks}
+                releases={releasePages.page ? releases : null}
                 releaseUrl={openRelease}
-              />
+              >
+                <MediaPaging {...releasePages} />
+              </ProfileReleases>
             ))}
         </div>
         <aside className={styles.details} aria-label="Сведения об исполнителе">
-          <section className={styles.panel}>
-            <h2>Музыкальная география</h2>
-            <p className={styles.origin}>{artist.origin.cityName}</p>
-            {artist.origin.regionName &&
-              artist.origin.regionName !== artist.origin.cityName && (
-                <p>{artist.origin.regionName}</p>
+          {location && (
+            <section className={styles.panel}>
+              <h2>Музыкальная география</h2>
+              <p className={styles.origin}>{location}</p>
+              {region && <p>{region}</p>}
+              {cityId && (
+                <div className={styles.geographyLinks}>
+                  {showCityMapLinks && (
+                    <>
+                      <Link
+                        className={styles.textLink}
+                        href={cityPassportUrl(cityId)}
+                      >
+                        Музыкальный паспорт города →
+                      </Link>
+                      <Link
+                        className={styles.textLink}
+                        href={cityMapUrl(cityId)}
+                      >
+                        Показать на карте →
+                      </Link>
+                    </>
+                  )}
+                  <Link
+                    className={styles.textLink}
+                    href={artistCatalogUrl({ cityId })}
+                  >
+                    Исполнители города →
+                  </Link>
+                </div>
               )}
-            <div className={styles.geographyLinks}>
-              <Link
-                className={styles.textLink}
-                href={cityPassportUrl(artist.origin.cityId, filters.genreId)}
-              >
-                Музыкальный паспорт города →
-              </Link>
-              <Link
-                className={styles.textLink}
-                href={cityMapUrl(artist.origin.cityId)}
-              >
-                Показать на карте →
-              </Link>
-              <Link
-                className={styles.textLink}
-                href={artistCatalogUrl({ cityId: artist.origin.cityId })}
-              >
-                Исполнители города →
-              </Link>
-            </div>
-          </section>
-          {artist.listenUrl && (
+            </section>
+          )}
+          {(profile.aliases.length > 0 ||
+            profile.members.length > 0 ||
+            profile.groups.length > 0) && (
+            <section className={styles.panel}>
+              <h2>Об исполнителе</h2>
+              {profile.aliases.length > 0 && (
+                <p>Другие имена · {profile.aliases.join(', ')}</p>
+              )}
+              {profile.members.length > 0 && (
+                <p>
+                  Участники ·{' '}
+                  {profile.members.map(({ name }) => name).join(', ')}
+                </p>
+              )}
+              {profile.groups.length > 0 && (
+                <p>
+                  Группы · {profile.groups.map(({ name }) => name).join(', ')}
+                </p>
+              )}
+            </section>
+          )}
+          {Boolean(artist.musicLinks?.length) && (
             <section className={styles.panel}>
               <h2>Слушать на платформе</h2>
-              <a
-                className={styles.secondary}
-                href={artist.listenUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {artist.listenLabel || 'Музыкальная платформа'} ↗
-              </a>
+              {artist.musicLinks?.map(({ label, url }) => (
+                <a
+                  key={url}
+                  className={styles.secondary}
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {label} ↗
+                </a>
+              ))}
             </section>
           )}
           {!artist.listenUrl && sample && (
@@ -248,7 +320,7 @@ export function ArtistProfileView({ profile }: { profile: ArtistProfile }) {
                 className={styles.secondary}
                 onClick={() => playTrack(sample)}
               >
-                ▶ Демо-фрагмент
+                ▶ Слушать фрагмент
               </button>
             </section>
           )}
@@ -295,9 +367,6 @@ export function ArtistProfileView({ profile }: { profile: ArtistProfile }) {
             >
               Сайт исполнителя ↗
             </a>
-          )}
-          {artist.isDemo && (
-            <p className={styles.muted}>Демонстрационные данные исполнителя</p>
           )}
         </aside>
       </div>

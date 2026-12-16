@@ -176,18 +176,20 @@ function sortOptions(options: Map<string, string>) {
     .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
 }
 
-function FilterSelect<Id extends string>({
+export function FilterSelect<Id extends string>({
   label,
   all,
   options,
   value,
   onChange,
+  disabled,
 }: {
   label: string
   all: string
   options: readonly { id: Id; name: string }[]
   value?: Id
   onChange: (value?: Id) => void
+  disabled?: boolean
 }) {
   const missingValue =
     value !== undefined && !options.some(({ id }) => id === value)
@@ -197,6 +199,7 @@ function FilterSelect<Id extends string>({
       label={label}
       showLabel
       value={value}
+      disabled={disabled}
       options={[
         { id: undefined, name: all },
         ...(missingValue ? [{ id: value, name: value }] : []),
