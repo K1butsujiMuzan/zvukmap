@@ -222,12 +222,14 @@ export class CatalogService {
         const cards = await catalogCards(tx, items);
         const total =
           query.includeTotal === 'true'
-            ? await countPresence(
-                tx,
-                catalogCount(filters, metric, minimum),
-                resources,
-                area?.kind === 'CITY',
-              )
+            ? !after && nextCursor === null
+              ? items.length
+              : await countPresence(
+                  tx,
+                  catalogCount(filters, metric, minimum),
+                  resources,
+                  area?.kind === 'CITY',
+                )
             : undefined;
         return {
           items: cards,

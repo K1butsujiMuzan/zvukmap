@@ -180,3 +180,9 @@ curl -fsS -w '%{stderr}global %{http_code} %{time_total}s\n' "$BASE/artists?limi
 curl -fsS -w '%{stderr}RUS %{http_code} %{time_total}s\n' "$BASE/artists?countryCode=RUS&limit=50&hasRecordings=true&hasMusicLinks=true&includeTotal=true" | jq '{totalCount,nextCursor,ids:[.items[].id]}'
 curl -fsS -w '%{stderr}partners %{http_code} %{time_total}s\n' "$BASE/tours/cities/$CITY/partners?limit=10&hasContacts=true&includeTotal=true" | jq '{totalCount,nextCursor,ids:[.items[].id]}'
 ```
+
+### TASK-032 · Проверка 16.12.2026
+
+На первоначальном canary P2028 при лимите транзакции 5 с, зафиксировано 50,612 с. План подсчёта агрегировал ресурсы через PK на 267 МБ и проверял URI. Установлены два частичных индекса (58 МБ и 16 КиБ), EXPLAIN подтвердил оба Index Only Scan. Для фильтра записей глобальная страница проверяет наличие по индексу recording_artist с LIMIT 1. Для поиска по стране подсчёт начинает с совпадений по именам и псевдонимам. Если первая страница исчерпала результат, точный итог равен её длине. Иначе используется тот же снимок RepeatableRead. Таймауты не менялись.
+
+На изолированных временных таблицах music_map_e2e с 2 356 590 тестовыми исполнителями, 1 840 000 ссылок и 5 400 000 связей записей страница 51 + точный подсчёт заняли 1,862 с глобально и 0,353 с для тестовой страны. Совпало 460 000 и 25 723 соответственно. Эти числа не являются статистикой production. На canary запрос RUS с q=Metallica, обоими фильтрами и includeTotal=true исправлен с 500 до 200 за 1,175 с, totalCount 0. Повтор полного набора тяжёлых замеров на общей БД отклонён автоматической проверкой безопасности. Провести после импорта в отдельном окне без параллельной нагрузки.

@@ -126,6 +126,25 @@ export async function readPresencePage<T extends PresenceCandidate>(
   return matches.slice(0, take);
 }
 
+// Static literal matches the two partial indexes even in a generic plan.
+// No request data is interpolated into this expression.
+const indexedHttps = Prisma.raw(`uri COLLATE "C" ~ '${ordinaryHttps}'`);
+
+function globalResources(kind: ResourceKind) {
+  if (kind === 'CONTACT')
+    return Prisma.sql`SELECT r.artist_id AS id, ${resourceState(kind)} AS present
+      FROM artist_resource r WHERE r.kind = ${kind} GROUP BY r.artist_id`;
+  // Ordinary links win over uncertain links for the same artist.
+  return Prisma.sql`
+    SELECT artist_id AS id, bool_or(present) AS present FROM (
+      SELECT DISTINCT artist_id, TRUE AS present FROM artist_resource
+        WHERE kind = ${kind} AND ${indexedHttps}
+      UNION ALL
+      SELECT DISTINCT artist_id, NULL::boolean AS present FROM artist_resource
+        WHERE kind = ${kind} AND NOT (${indexedHttps})
+    ) links GROUP BY artist_id`;
+}
+
 export function presenceCount(
   from: Prisma.Sql,
   filters: ResourceFilters,
@@ -139,9 +158,7 @@ export function presenceCount(
   const candidates =
     globalWhere && required
       ? Prisma.sql`SELECT a.id, a.present AND (${resourceFiltersSql(filters.filter(([kind]) => kind !== required[0]))}) AS matched
-        FROM (SELECT r.artist_id AS id, ${resourceState(required[0])} AS present
-              FROM artist_resource r WHERE r.kind = ${required[0]}
-              GROUP BY r.artist_id) a ${globalWhere}`
+        FROM (${globalResources(required[0])}) a ${globalWhere}`
       : Prisma.sql`SELECT a.id, (${resourceFiltersSql(filters)}) AS matched ${from}`;
   // OFFSET 0 prevents flattening and duplicate SubPlans. Collapse definite
   // answers into one row, retaining IDs only for undecided artists.
@@ -201,9 +218,9 @@ export async function countPresence(
         published.add(kind);
     }
   };
-  // Avoid three round trips for small cities. An oversized result falls
-  // back to the streaming plan in the same snapshot, without partial counts.
-  if (city) {
+  // DECLARE CURSOR disables parallel plans. Most music links can be
+  // classified in SQL, leaving a single aggregate row.
+  if (city || (filters.length === 1 && filters[0][0] === 'MUSIC_LINK')) {
     const rows = await tx.$queryRaw<Row[]>(
       Prisma.sql`${sql} LIMIT ${batchSize + 1}`,
     );

@@ -170,13 +170,25 @@ export function artistsByName(
   minimum?: string,
 ): Prisma.Sql {
   const resources = resourceMatchSql(filters.resources);
+  // Keep the ordered page scan independent of the 19M-row recording table.
+  // A scalar lookup cannot be flattened into a full recording aggregation.
+  const probe =
+    !filters.area &&
+    !filters.genreIds.length &&
+    !filters.artistKinds.length &&
+    filters.hasRecordings !== undefined;
+  const recording = probe
+    ? Prisma.sql`AND (SELECT true FROM recording_artist credit
+    WHERE credit.artist_id=a.id LIMIT 1) IS ${filters.hasRecordings ? Prisma.sql`TRUE` : Prisma.sql`NULL`}`
+    : Prisma.empty;
   return Prisma.sql`
     SELECT a.id, a.name, a.kind, a.name_key AS key ${resources.column}
     FROM artist a
     ${resources.join}
     WHERE TRUE
       ${nameAfter(after)}
-      ${catalogFiltersSql(filters)}
+      ${catalogFiltersSql(probe ? { ...filters, hasRecordings: undefined } : filters)}
+      ${recording}
       ${minimumPopularitySql(metric, minimum)}
       ${resources.where}
     ORDER BY a.name_key, a.id
@@ -201,7 +213,7 @@ export function catalogCount(
   minimum?: string,
 ) {
   const { search, area } = filters;
-  const bySearch = search !== undefined && !area;
+  const bySearch = search !== undefined && area?.kind !== 'CITY';
   const candidates = bySearch
     ? Prisma.sql`FROM (${artistSearchMatches(search)}) matches JOIN artist a USING (id)`
     : Prisma.sql`FROM artist a`;
