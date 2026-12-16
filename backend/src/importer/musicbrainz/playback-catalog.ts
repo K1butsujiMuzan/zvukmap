@@ -31,6 +31,7 @@ export class PlaybackCatalog {
       set_config('default_transaction_read_only', 'on', false),
       set_config('statement_timeout', '15s', false),
       set_config('lock_timeout', '3s', false),
+      set_config('jit', 'off', false),
       set_config('application_name', 'mb_playback_extract', false)`);
   }
 
@@ -76,16 +77,23 @@ export class PlaybackCatalog {
 
   async owners(batch: Pick<Claim, 'namespace' | 'id'>[]) {
     this.sqlQueries++;
+    // Keep each lookup bounded by the primary key while checking all sources.
     const result = await this.client.query<{
       namespace: string;
       id: string;
       recordingId: number;
     }>(
-      `SELECT DISTINCT e.namespace, e.external_id AS id, e.recording_id AS "recordingId"
+      `SELECT DISTINCT input.namespace, input.id, e.recording_id AS "recordingId"
       FROM jsonb_to_recordset($1::jsonb) input(namespace text, id text)
       CROSS JOIN data_source s
-      JOIN recording_external_id e ON e.source_code = s.code
-        AND e.namespace = input.namespace AND e.external_id = input.id`,
+      CROSS JOIN LATERAL (
+        SELECT r.recording_id
+        FROM recording_external_id r
+        WHERE r.source_code = s.code
+          AND r.namespace = input.namespace
+          AND r.external_id = input.id
+        LIMIT 1
+      ) e`,
       [JSON.stringify(batch)],
     );
     return result.rows;
