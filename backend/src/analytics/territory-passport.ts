@@ -1,4 +1,5 @@
 import { Prisma } from '../generated/prisma/client.js';
+import type { PassportResponse } from '../map/passport.dto.js';
 import {
   territoryArtistCounts,
   territoryArtistPairs,
@@ -15,12 +16,36 @@ export interface PassportMetric {
 
 interface PassportSummaryRow {
   artistCount: bigint;
-  groupCount: bigint;
-  personCount: bigint;
-  unknownCount: bigint;
+  groupCount: bigint | null;
+  personCount: bigint | null;
+  unknownCount: bigint | null;
   taggedArtistCount: bigint;
   distinctGenreCount: bigint;
   genres: { id: string; name: string; artistCount: number }[];
+}
+
+export function passportSummary(
+  row: PassportSummaryRow,
+): Pick<PassportResponse, 'artistCount' | 'artistTypes' | 'genres'> {
+  const artistCount = Number(row.artistCount);
+  if (!artistCount)
+    return { artistCount: null, artistTypes: null, genres: null };
+  const taggedArtistCount = Number(row.taggedArtistCount);
+  return {
+    artistCount,
+    artistTypes: {
+      group: Number(row.groupCount),
+      person: Number(row.personCount),
+      unknown: Number(row.unknownCount),
+    },
+    genres: {
+      distinctGenreCount: Number(row.distinctGenreCount),
+      taggedArtistCount,
+      coverageRatio: taggedArtistCount / artistCount,
+      items: row.genres.slice(0, passportGenreLimit),
+      hasMore: row.genres.length > passportGenreLimit,
+    },
+  };
 }
 
 export type PassportStatsRow = PassportSummaryRow &

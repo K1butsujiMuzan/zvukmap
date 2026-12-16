@@ -7,6 +7,17 @@ type ArtistFact<T> = T & { artistId: number };
 type Geography = CatalogArtist['geography'][number];
 type Metric = CatalogArtist['popularity'][number];
 
+export function catalogGenres(tx: Prisma.TransactionClient, ids: number[]) {
+  return tx.$queryRaw<ArtistFact<CatalogArtist['genres'][number]>[]>(Prisma.sql`
+    SELECT DISTINCT ag.artist_id AS "artistId", g.code AS id, g.name
+    FROM artist_genre ag
+    JOIN genre_term gt ON (gt.source_code, gt.term_key) = (ag.source_code, ag.term_key)
+    JOIN genre g ON g.id = gt.genre_id
+    WHERE ag.artist_id = ANY(${ids}::integer[])
+    ORDER BY ag.artist_id, g.code, g.name
+  `);
+}
+
 export async function catalogFacts(
   tx: Prisma.TransactionClient,
   artists: readonly Pick<ArtistRow, 'id' | 'name' | 'kind'>[],
@@ -27,14 +38,7 @@ export async function catalogFacts(
     ]),
   );
   const [genres, geography, popularity] = await Promise.all([
-    tx.$queryRaw<ArtistFact<CatalogArtist['genres'][number]>[]>(Prisma.sql`
-      SELECT DISTINCT ag.artist_id AS "artistId", g.code AS id, g.name
-      FROM artist_genre ag
-      JOIN genre_term gt ON (gt.source_code, gt.term_key) = (ag.source_code, ag.term_key)
-      JOIN genre g ON g.id = gt.genre_id
-      WHERE ag.artist_id = ANY(${ids}::integer[])
-      ORDER BY ag.artist_id, g.code, g.name
-    `),
+    catalogGenres(tx, ids),
     tx.$queryRaw<
       ArtistFact<Omit<Geography, 'area'> & Geography['area']>[]
     >(Prisma.sql`

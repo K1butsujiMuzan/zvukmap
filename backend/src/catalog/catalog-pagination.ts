@@ -10,8 +10,8 @@ export interface CatalogPosition {
 }
 
 export function catalogPagination(
-  query: CatalogQuery,
-  sort: CatalogSort,
+  query: Pick<CatalogQuery, 'limit' | 'cursor'>,
+  sort: CatalogSort | 'cityConnection',
   scope: readonly unknown[],
 ) {
   const limit = Number(query.limit ?? 50);
@@ -34,6 +34,7 @@ export function catalogPagination(
         key.includes('\0') ||
         Buffer.from(key).toString('base64url') !== encoded ||
         (sort === 'name' && Buffer.byteLength(key) > 1024) ||
+        (sort === 'cityConnection' && key !== '0' && key !== '1') ||
         (sort === 'popularity' && !metricValue.test(key)))
     ) {
       throw new BadRequestException('Invalid cursor position');

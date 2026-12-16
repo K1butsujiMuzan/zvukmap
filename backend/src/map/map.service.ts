@@ -6,16 +6,16 @@ import {
 import { AnalyticsService } from '../analytics/analytics.service.js';
 import {
   passportChildRanks,
-  passportGenreLimit,
+  passportSummary,
   passportStats,
 } from '../analytics/territory-passport.js';
 import type { PassportStatsRow } from '../analytics/territory-passport.js';
+import { areaResponse, areaSelect } from './area-response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   AreaKind,
   AreaReference,
-  AreaResponse,
   AreasQuery,
   AreasResponse,
   ArtistGeographyResponse,
@@ -34,19 +34,6 @@ import type {
   PassportResponse,
 } from './passport.dto.js';
 
-const areaSelect = {
-  id: true,
-  kind: true,
-  mapId: true,
-  name: true,
-  latitude: true,
-  longitude: true,
-  country: { select: { mapId: true } },
-  region: { select: { mapId: true } },
-} satisfies Prisma.GeoAreaSelect;
-
-type Area = Prisma.GeoAreaGetPayload<{ select: typeof areaSelect }>;
-
 function areaKey(kind: AreaKind, mapId: string) {
   return { kind_mapId: { kind: kind.toUpperCase(), mapId } };
 }
@@ -55,28 +42,6 @@ function childrenOf(kind: 'country' | 'region', areaId: number) {
   return kind === 'country'
     ? { countryId: areaId, regionId: null }
     : { regionId: areaId };
-}
-
-function areaResponse(area: Area): AreaResponse {
-  const kind = area.kind.toLowerCase() as AreaKind;
-  const countryCode = area.country?.mapId ?? area.mapId;
-  const parent: AreaReference | null = area.region
-    ? { kind: 'region', id: area.region.mapId }
-    : area.country
-      ? { kind: 'country', id: area.country.mapId }
-      : null;
-  return {
-    id: area.mapId,
-    name: area.name,
-    kind,
-    countryCode,
-    ...(area.region && { regionId: area.region.mapId }),
-    parent,
-    coordinates:
-      area.longitude === null || area.latitude === null
-        ? null
-        : [area.longitude, area.latitude],
-  };
 }
 
 @Injectable()
@@ -157,8 +122,6 @@ export class MapService {
           passportStats(area.id, metric),
         );
         const summary = rows[0];
-        const artistCount = Number(summary.artistCount) || null;
-        const taggedArtistCount = Number(summary.taggedArtistCount);
         const popularArtists = rows.flatMap((row) =>
           row.popularId === null
             ? []
@@ -176,25 +139,7 @@ export class MapService {
 
         return {
           area: areaResponse(area),
-          artistCount,
-          artistTypes:
-            artistCount === null
-              ? null
-              : {
-                  group: Number(summary.groupCount),
-                  person: Number(summary.personCount),
-                  unknown: Number(summary.unknownCount),
-                },
-          genres:
-            artistCount === null
-              ? null
-              : {
-                  distinctGenreCount: Number(summary.distinctGenreCount),
-                  taggedArtistCount,
-                  coverageRatio: taggedArtistCount / artistCount,
-                  items: summary.genres.slice(0, passportGenreLimit),
-                  hasMore: summary.genres.length > passportGenreLimit,
-                },
+          ...passportSummary(summary),
           popularArtists:
             metric && popularArtists.length
               ? { metric, items: popularArtists }

@@ -45,7 +45,7 @@ function territoryFilter(area: CatalogFilters['area']): Prisma.Sql {
   )`;
 }
 
-function filtersSql(filters: CatalogFilters): Prisma.Sql {
+export function catalogFiltersSql(filters: CatalogFilters): Prisma.Sql {
   const { search, area, genreIds, artistKinds } = filters;
   const pattern = search === undefined ? undefined : substringPattern(search);
   return Prisma.sql`
@@ -94,7 +94,7 @@ export function artistNameSearchProbe(
       WHERE alias.artist_id = a.id AND alias.name_key LIKE ${pattern} ESCAPE '!'
       LIMIT 1
     ))
-      ${filtersSql({ ...filters, search: undefined })}
+      ${catalogFiltersSql({ ...filters, search: undefined })}
     ORDER BY a.name_key, a.id
     LIMIT ${take}
   `;
@@ -118,7 +118,7 @@ export function artistsBySearch(
     SELECT a.id, a.name, a.kind, a.name_key AS key
     FROM matches JOIN artist a USING (id)
     WHERE TRUE ${nameAfter(after)}
-      ${filtersSql({ ...filters, search: undefined })}
+      ${catalogFiltersSql({ ...filters, search: undefined })}
     ORDER BY a.name_key, a.id
     LIMIT ${take}
   `;
@@ -136,7 +136,7 @@ export function artistsByName(
     FROM artist a
     WHERE TRUE
       ${nameAfter(after)}
-      ${filtersSql(filters)}
+      ${catalogFiltersSql(filters)}
       ${
         metric && minimum !== undefined
           ? Prisma.sql`AND EXISTS (
@@ -175,7 +175,7 @@ export function artistsWithPopularity(
         AND (p.value < ${after.key}::numeric OR p.artist_id > ${after.id})`
           : Prisma.empty
       }
-      ${filtersSql(filters)}
+      ${catalogFiltersSql(filters)}
     ORDER BY p.value DESC, p.artist_id
     LIMIT ${take}
   `;
@@ -194,7 +194,7 @@ export function artistsWithoutPopularity(
       SELECT 1 FROM artist_popularity p
       WHERE p.artist_id = a.id AND ${metricSql(metric)}
     )
-      ${filtersSql(filters)}
+      ${catalogFiltersSql(filters)}
     ORDER BY a.id
     LIMIT ${take}
   `;

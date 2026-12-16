@@ -88,7 +88,7 @@ export class CatalogQuery extends PickType(CountsQuery, [
   cursor?: string;
 }
 
-class CatalogGenre {
+export class CatalogGenre {
   @ApiProperty({ example: 'rock' })
   id!: string;
 

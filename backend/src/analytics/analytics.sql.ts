@@ -15,9 +15,9 @@ interface GenreCounts {
 
 interface ArtistCounts {
   artistCount: bigint;
-  groupCount: bigint;
-  personCount: bigint;
-  unknownCount: bigint;
+  groupCount: bigint | null;
+  personCount: bigint | null;
+  unknownCount: bigint | null;
 }
 
 export interface OverviewRow extends ArtistCounts, GenreCounts {
@@ -34,9 +34,12 @@ export interface RankingRow extends GenreCounts {
   artistCount: bigint;
 }
 
-export interface ComparisonRow extends ArtistCounts, GenreCounts {
+export interface TerritorySummaryRow extends ArtistCounts, GenreCounts {
   areaId: number;
   genres: PassportGenre[];
+}
+
+export interface ComparisonRow extends TerritorySummaryRow {
   series: PassportGenre[];
 }
 
@@ -152,7 +155,10 @@ export function rankingStats(
   `;
 }
 
-export function comparisonStats(ids: readonly number[]): Prisma.Sql {
+function territorySummaryCtes(
+  ids: readonly number[],
+  genreLimit: number,
+): Prisma.Sql {
   return Prisma.sql`
     WITH pairs AS MATERIALIZED (${territoryArtistPairs(ids, {}, { orderByArtist: true })}),
     artist_stats AS (
@@ -176,8 +182,46 @@ export function comparisonStats(ids: readonly number[]): Prisma.Sql {
           row_number() OVER (PARTITION BY stats.area_id ORDER BY stats.artist_count DESC, g.code COLLATE "C") AS place
         FROM genre_stats stats JOIN genre g ON g.id = stats.genre_id
       ) ranked
-      WHERE place <= ${comparisonGenreLimit}
+      WHERE place <= ${genreLimit}
     ),
+    leaders AS (
+      SELECT area_id, jsonb_agg(${genreJson} ORDER BY place) AS genres
+      FROM top_genres GROUP BY area_id
+    )
+  `;
+}
+
+const territorySummaryColumns = Prisma.sql`
+  areas.area_id AS "areaId",
+  COALESCE(a."artistCount", 0) AS "artistCount", a."groupCount", a."personCount", a."unknownCount",
+  COALESCE(g."taggedArtistCount", 0) AS "taggedArtistCount",
+  COALESCE(g."distinctGenreCount", 0) AS "distinctGenreCount",
+  COALESCE(leaders.genres, '[]'::jsonb) AS genres
+`;
+
+function territorySummaryFrom(ids: readonly number[]): Prisma.Sql {
+  return Prisma.sql`
+    FROM unnest(${ids}::integer[]) areas(area_id)
+    LEFT JOIN artist_stats a USING (area_id)
+    LEFT JOIN genre_counts g USING (area_id)
+    LEFT JOIN leaders USING (area_id)
+  `;
+}
+
+export function territorySummaries(
+  ids: readonly number[],
+  genreLimit: number,
+): Prisma.Sql {
+  return Prisma.sql`
+    ${territorySummaryCtes(ids, genreLimit)}
+    SELECT ${territorySummaryColumns}
+    ${territorySummaryFrom(ids)}
+  `;
+}
+
+export function comparisonStats(ids: readonly number[]): Prisma.Sql {
+  return Prisma.sql`
+    ${territorySummaryCtes(ids, comparisonGenreLimit)},
     axis AS (SELECT DISTINCT id, code, name FROM top_genres),
     series AS (
       SELECT areas.area_id, jsonb_agg(
@@ -187,21 +231,10 @@ export function comparisonStats(ids: readonly number[]): Prisma.Sql {
       FROM unnest(${ids}::integer[]) areas(area_id) CROSS JOIN axis
       LEFT JOIN genre_stats stats ON stats.area_id = areas.area_id AND stats.genre_id = axis.id
       GROUP BY areas.area_id
-    ),
-    leaders AS (
-      SELECT area_id, jsonb_agg(${genreJson} ORDER BY place) AS genres
-      FROM top_genres GROUP BY area_id
     )
-    SELECT areas.area_id AS "areaId",
-      COALESCE(a."artistCount", 0) AS "artistCount", a."groupCount", a."personCount", a."unknownCount",
-      COALESCE(g."taggedArtistCount", 0) AS "taggedArtistCount",
-      COALESCE(g."distinctGenreCount", 0) AS "distinctGenreCount",
-      COALESCE(leaders.genres, '[]'::jsonb) AS genres,
+    SELECT ${territorySummaryColumns},
       COALESCE(series.points, '[]'::jsonb) AS series
-    FROM unnest(${ids}::integer[]) areas(area_id)
-    LEFT JOIN artist_stats a USING (area_id)
-    LEFT JOIN genre_counts g USING (area_id)
-    LEFT JOIN leaders USING (area_id)
+    ${territorySummaryFrom(ids)}
     LEFT JOIN series USING (area_id)
   `;
 }
