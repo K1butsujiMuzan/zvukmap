@@ -14,6 +14,7 @@ import { hasArtistFilters } from '@/utils/filter-artists'
 import { tourUrl } from '@/utils/tour-url'
 
 import { ArtistResultsList } from './ArtistResultsList'
+import { CityOverview } from './CityOverview'
 import { getArtistsAtPlace } from './data/catalog-geography'
 import type { CatalogCity } from './data/catalog-geography'
 import { MapIcon } from './MapIcon'
@@ -22,15 +23,9 @@ import { RegionOverview } from './RegionOverview/RegionOverview'
 import styles from './MusicMap.module.scss'
 
 const placeKinds = {
-  city: 'Город',
+  city: 'Музыкальный обзор города',
   region: 'Музыкальный обзор региона',
   country: 'Страна',
-}
-
-type RegionActions = {
-  onSelectGenre: (genre: MusicGenre) => void
-  onClearGenre: () => void
-  onSelectCity: (city: CatalogCity) => void
 }
 
 export function PlaceResults({
@@ -44,7 +39,9 @@ export function PlaceResults({
   onRetry,
   onClose,
   onSelectArtist,
-  regionActions,
+  onSelectGenre,
+  onClearGenre,
+  onSelectCity,
 }: {
   place: MapPlace
   artistsWithoutGenreFilter: readonly Artist[]
@@ -56,15 +53,17 @@ export function PlaceResults({
   onRetry: () => void
   onClose: () => void
   onSelectArtist: (artist: Artist) => void
-  regionActions?: RegionActions
+  onSelectGenre: (genre: MusicGenre) => void
+  onClearGenre: () => void
+  onSelectCity: (city: CatalogCity) => void
 }) {
   const artists = useMemo(
     () => getArtistsAtPlace(filteredArtists, place),
     [filteredArtists, place]
   )
-  const regionalArtists = useMemo(
+  const artistsForGenres = useMemo(
     () =>
-      place.kind === 'region' && activeGenre
+      place.kind !== 'country' && activeGenre
         ? getArtistsAtPlace(artistsWithoutGenreFilter, place)
         : artists,
     [activeGenre, artists, artistsWithoutGenreFilter, place]
@@ -84,6 +83,7 @@ export function PlaceResults({
       cityId: place.kind === 'city' ? place.id : undefined,
       regionId: place.kind === 'region' ? place.id : undefined,
     })
+  const isCatalogReady = !isCatalogLoading && !catalogError
 
   return (
     <aside className={styles.results} aria-label="Исполнители выбранного места">
@@ -115,20 +115,26 @@ export function PlaceResults({
           </Link>
         </div>
       )}
-      {place.kind === 'region' &&
-        regionActions &&
-        !isCatalogLoading &&
-        !catalogError && (
-          <RegionOverview
-            key={place.id}
-            regionalArtists={regionalArtists}
-            visibleArtists={artists}
-            activeGenre={activeGenre}
-            onSelectGenre={regionActions.onSelectGenre}
-            onClearGenre={regionActions.onClearGenre}
-            onSelectCity={regionActions.onSelectCity}
-          />
-        )}
+      {isCatalogReady && place.kind === 'city' && (
+        <CityOverview
+          visibleArtists={artists}
+          artistsForGenres={artistsForGenres}
+          activeGenre={activeGenre}
+          onSelectGenre={onSelectGenre}
+          onClearGenre={onClearGenre}
+        />
+      )}
+      {isCatalogReady && place.kind === 'region' && (
+        <RegionOverview
+          key={place.id}
+          regionalArtists={artistsForGenres}
+          visibleArtists={artists}
+          activeGenre={activeGenre}
+          onSelectGenre={onSelectGenre}
+          onClearGenre={onClearGenre}
+          onSelectCity={onSelectCity}
+        />
+      )}
       <div className={styles.resultsSectionHeading}>
         <h2 className={styles.resultsTitle}>
           {activeGenre ? `Исполнители · ${activeGenre.name}` : 'Исполнители'}
@@ -168,7 +174,7 @@ export function PlaceResults({
             : 'Для этого места пока нет исполнителей.'}
         </p>
       )}
-      {comparisonHref && regionalArtists.length > 0 && (
+      {comparisonHref && artistsForGenres.length > 0 && (
         <Link className={styles.catalogLink} href={comparisonHref}>
           Сравнить территории →
         </Link>

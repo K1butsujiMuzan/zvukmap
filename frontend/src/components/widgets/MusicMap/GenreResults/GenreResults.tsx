@@ -10,7 +10,7 @@ import { artistCatalogUrl } from '@/utils/artist-catalog-url'
 import { ArtistResultsList } from '../ArtistResultsList'
 import {
   CatalogCityRanking,
-  CatalogTotals,
+  CatalogStats,
 } from '../CatalogSummary/CatalogSummary'
 import type { CatalogCity } from '../data/catalog-geography'
 import { MapIcon } from '../MapIcon'
@@ -56,7 +56,12 @@ export function GenreResults({
         </button>
       </header>
 
-      <CatalogTotals artists={artists.length} cities={cities.size} />
+      <CatalogStats
+        items={[
+          { label: 'Исполнители', value: artists.length },
+          { label: 'Города', value: cities.size },
+        ]}
+      />
 
       <h2 className={mapStyles.resultsTitle}>Города по числу исполнителей</h2>
       {cities.size ? (

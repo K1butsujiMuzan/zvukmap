@@ -3,10 +3,10 @@ import { useMemo } from 'react'
 import type { Artist, MusicGenre } from '@/shared/types/music-catalog'
 import { countArtistsByGenre } from '@/utils/catalog-metrics'
 
+import { CatalogGenreFilter } from '../CatalogSummary/CatalogGenreFilter'
 import {
   CatalogCityRanking,
-  CatalogCountList,
-  CatalogTotals,
+  CatalogStats,
 } from '../CatalogSummary/CatalogSummary'
 import { countArtistsByCity } from '../data/catalog-geography'
 import type { CatalogCity } from '../data/catalog-geography'
@@ -37,46 +37,21 @@ export function RegionOverview({
     () => countArtistsByCity(visibleArtists),
     [visibleArtists]
   )
-  const totalGenreEntries = genres.reduce(
-    (total, { count }) => total + count,
-    0
-  )
-
   return (
     <>
-      <CatalogTotals artists={visibleArtists.length} cities={cities.size} />
-      {(genres.length > 0 || activeGenre) && (
-        <section className={styles.section}>
-          <div className={styles.heading}>
-            <h2 className={mapStyles.resultsTitle}>Музыкальные жанры</h2>
-            {activeGenre && (
-              <button
-                type="button"
-                className={styles.clear}
-                onClick={onClearGenre}
-              >
-                Сбросить жанр
-              </button>
-            )}
-          </div>
-          {genres.length > 0 && (
-            <CatalogCountList
-              rows={genres.map(({ genre, count }) => ({
-                id: genre.id,
-                name: genre.name,
-                count,
-                isSelected: activeGenre?.id === genre.id,
-                onSelect: () => onSelectGenre(genre),
-              }))}
-            />
-          )}
-          {totalGenreEntries > regionalArtists.length && (
-            <p className={styles.note}>
-              Исполнитель может относиться к нескольким жанрам.
-            </p>
-          )}
-        </section>
-      )}
+      <CatalogStats
+        items={[
+          { label: 'Исполнители', value: visibleArtists.length },
+          { label: 'Города', value: cities.size },
+        ]}
+      />
+      <CatalogGenreFilter
+        genres={genres}
+        artistCount={regionalArtists.length}
+        activeGenre={activeGenre}
+        onSelect={onSelectGenre}
+        onClear={onClearGenre}
+      />
       {cities.size > 0 && (
         <section className={styles.section}>
           <h2 className={mapStyles.resultsTitle}>Города каталога</h2>

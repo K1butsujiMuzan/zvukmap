@@ -27,6 +27,33 @@
   }
 }
 
+.genreFilter {
+  margin-block-end: 20px;
+}
+
+.clearGenre {
+  padding: 2px 0;
+  border: 0;
+  color: var(--color-accent);
+  background: transparent;
+  font-size: 13px;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+}
+
+.genreNote {
+  margin: 7px 0 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
 .ranking {
   display: grid;
   gap: 5px;

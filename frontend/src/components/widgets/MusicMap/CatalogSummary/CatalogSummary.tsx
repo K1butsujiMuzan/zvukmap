@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 
+import { formatCount } from '@/utils/catalog-metrics'
+
 import { rankCatalogCities } from '../data/catalog-geography'
 import type { CatalogCity } from '../data/catalog-geography'
 
@@ -15,23 +17,19 @@ type CountRow = {
   onSelect: () => void
 }
 
-export function CatalogTotals({
-  artists,
-  cities,
+export function CatalogStats({
+  items,
 }: {
-  artists: number
-  cities: number
+  items: readonly { label: string; value: number }[]
 }) {
   return (
     <dl className={styles.stats}>
-      <div>
-        <dt>Группы</dt>
-        <dd>{artists}</dd>
-      </div>
-      <div>
-        <dt>Города</dt>
-        <dd>{cities}</dd>
-      </div>
+      {items.map(({ label, value }) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{formatCount(value)}</dd>
+        </div>
+      ))}
     </dl>
   )
 }

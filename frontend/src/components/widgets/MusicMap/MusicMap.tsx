@@ -478,20 +478,14 @@ export function MusicMap() {
           onRetry={retryMapData}
           onClose={closeResults}
           onSelectArtist={(artist) => openArtist(artist, visibleSelection)}
-          regionActions={
-            visibleSelection.place.kind === 'region'
-              ? {
-                  onSelectGenre: (genre) =>
-                    setFilters((current) => ({
-                      ...current,
-                      genreId:
-                        current.genreId === genre.id ? undefined : genre.id,
-                    })),
-                  onClearGenre: clearGenre,
-                  onSelectCity: selectCatalogCity,
-                }
-              : undefined
+          onSelectGenre={({ id }) =>
+            setFilters((current) => ({
+              ...current,
+              genreId: current.genreId === id ? undefined : id,
+            }))
           }
+          onClearGenre={clearGenre}
+          onSelectCity={selectCatalogCity}
         />
       )}
       {visibleArtist && (
