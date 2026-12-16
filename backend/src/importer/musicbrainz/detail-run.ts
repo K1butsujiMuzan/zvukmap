@@ -2,7 +2,13 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { withWriter, type Tx } from '../session.js';
 import { sourceCode } from './catalog.js';
-import { identity, lines, snapshot } from './input.js';
+import {
+  identity,
+  lines,
+  releaseLines,
+  releaseLineTooLarge,
+  snapshot,
+} from './input.js';
 import { checkpoint, options } from './run.js';
 const settings = options
   .omit({ areaFile: true })
@@ -44,10 +50,16 @@ export function detailRunner<Row, C extends Base & Record<string, number>>(
   extra?: {
     weight: (row: Row) => [number, number];
     check: () => Promise<void>;
+    oversizedRow: () => Row;
   },
 ) {
   function key(p: Params) {
     return entity + ':' + hash(JSON.stringify(p));
+  }
+  function parseLine(line: string | null | typeof releaseLineTooLarge) {
+    if (line !== releaseLineTooLarge) return parse(line);
+    if (!extra) throw new Error('INVALID_IMPORT_CONFIGURATION');
+    return extra.oversizedRow();
   }
   async function load(tx: Tx, id: number) {
     const run = await tx.importRun.findUniqueOrThrow({
@@ -218,10 +230,14 @@ export function detailRunner<Row, C extends Base & Record<string, number>>(
           (limit === null || c.selected < limit) &&
           c.processed !== maxLines
         ) {
-          for await (const line of lines(file, signal, entity)) {
+          const inputLines =
+            entity === 'release'
+              ? releaseLines(file, signal)
+              : lines(file, signal, entity);
+          for await (const line of inputLines) {
             if (++position <= c.processed) continue;
-            const row = parse(line);
-            const size = line ? Buffer.byteLength(line) : 0;
+            const row = parseLine(line);
+            const size = typeof line === 'string' ? Buffer.byteLength(line) : 0;
             const count = factCount(row);
             const [a, b] = extra?.weight(row) ?? [0, 0];
             if (
@@ -271,12 +287,9 @@ export function detailRunner<Row, C extends Base & Record<string, number>>(
         if (!lost.aborted) {
           if (
             error instanceof Error &&
-            [
-              'LOW_DISK_SPACE',
-              'DISK_CHECK_FAILED',
-              'RELEASE_LINE_TOO_LARGE',
-              'ARCHIVE_ERROR',
-            ].includes(error.message)
+            ['LOW_DISK_SPACE', 'DISK_CHECK_FAILED', 'ARCHIVE_ERROR'].includes(
+              error.message,
+            )
           )
             failure = error.message;
           const changed =

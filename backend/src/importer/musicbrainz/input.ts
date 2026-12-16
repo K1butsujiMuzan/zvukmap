@@ -95,21 +95,22 @@ async function* bytes(
   }
 }
 
-export async function* lines(
+type Entity = 'artist' | 'area' | 'release-group' | 'recording' | 'release';
+export const releaseLineTooLarge = Symbol('RELEASE_LINE_TOO_LARGE');
+
+async function* readLines<T>(
   file: string,
   signal: AbortSignal,
-  entity:
-    'artist' | 'area' | 'release-group' | 'recording' | 'release' = 'artist',
+  entity: Entity,
+  maxLine: number,
+  oversized: T,
 ) {
-  const maxLine = (entity === 'release' ? 32 : 16) * 1024 * 1024;
   let pieces: Buffer[] = [];
   let size = 0;
+  let discarding = false;
   const decoder = new TextDecoder('utf8', { fatal: true });
   function decode() {
-    if (size > maxLine) {
-      if (entity === 'release') throw new Error('RELEASE_LINE_TOO_LARGE');
-      return null;
-    }
+    if (discarding) return oversized;
     try {
       return decoder.decode(Buffer.concat(pieces, size));
     } catch {
@@ -121,17 +122,44 @@ export async function* lines(
     while (start < chunk.length) {
       signal.throwIfAborted();
       const end = chunk.indexOf(10, start);
-      const part = chunk.subarray(start, end === -1 ? undefined : end);
-      size += part.length;
-      if (size <= maxLine) pieces.push(part);
+      if (!discarding) {
+        const partEnd = end === -1 ? chunk.length : end;
+        size += partEnd - start;
+        if (size > maxLine) {
+          discarding = true;
+          pieces = [];
+        } else {
+          pieces.push(chunk.subarray(start, partEnd));
+        }
+      }
       if (end === -1) break;
       yield decode();
       size = 0;
       pieces = [];
+      discarding = false;
       start = end + 1;
     }
   }
-  if (size) yield decode();
+  signal.throwIfAborted();
+  if (size || discarding) yield decode();
+}
+
+export function lines(
+  file: string,
+  signal: AbortSignal,
+  entity: Exclude<Entity, 'release'> = 'artist',
+) {
+  return readLines(file, signal, entity, 16 * 1024 * 1024, null);
+}
+
+export function releaseLines(file: string, signal: AbortSignal) {
+  return readLines<typeof releaseLineTooLarge>(
+    file,
+    signal,
+    'release',
+    32 * 1024 * 1024,
+    releaseLineTooLarge,
+  );
 }
 
 const basic = artistSchema.omit({ tags: true, genres: true }).extend({

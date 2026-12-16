@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, writeFile, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, mkdir, open, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { lines, snapshot } from './input.js';
+import { lines, releaseLines, releaseLineTooLarge, snapshot } from './input.js';
 import { prepare } from './run.js';
 
-async function collect(input: AsyncIterable<string | null>) {
+async function collect<T>(input: AsyncIterable<T>) {
   const result = [];
   for await (const line of input) result.push(line);
   return result;
@@ -49,6 +49,74 @@ it('streams plain and compressed lines, detects bad archives and cancels', async
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it('keeps the byte limit inclusive and emits one marker per oversized Release line', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'mb-release-'));
+  try {
+    const file = join(root, 'release');
+    const limit = 32 * 2 ** 20;
+    const handle = await open(file, 'w');
+    try {
+      // The first LF begins a new 64 KiB chunk. The following lines
+      // cross chunk boundaries and the last one has no terminating LF.
+      await handle.write('x', 0);
+      await handle.write('\n', limit);
+      const afterOversized = limit + 1 + limit + 1;
+      await handle.write('\n', afterOversized);
+      await handle.write('\n{}\n', afterOversized + 1 + limit + 2);
+      await handle.truncate(afterOversized + 1 + limit + 2 + 4 + limit + 3);
+    } finally {
+      await handle.close();
+    }
+    const reader = releaseLines(file, new AbortController().signal);
+    const exact = await reader.next();
+    expect(typeof exact.value).toBe('string');
+    if (typeof exact.value === 'string') expect(exact.value.length).toBe(limit);
+    expect(await collect(reader)).toEqual([
+      releaseLineTooLarge,
+      releaseLineTooLarge,
+      '{}',
+      releaseLineTooLarge,
+    ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 15000);
+
+it('requires a clean archive stream before emitting an unterminated oversized line', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'mb-release-'));
+  try {
+    await mkdir(join(root, 'mbdump'));
+    const handle = await open(join(root, 'mbdump', 'release'), 'w');
+    try {
+      await handle.truncate(48 * 2 ** 20);
+    } finally {
+      await handle.close();
+    }
+    const archive = join(root, 'release.tar.xz');
+    execFileSync(process.platform === 'win32' ? 'tar.exe' : 'bsdtar', [
+      '-cJf',
+      archive,
+      '-C',
+      root,
+      'mbdump/release',
+    ]);
+    const signal = new AbortController().signal;
+    expect(await collect(releaseLines(archive, signal))).toEqual([
+      releaseLineTooLarge,
+    ]);
+    const truncated = await open(archive, 'r+');
+    try {
+      await truncated.truncate(Math.floor((await truncated.stat()).size * 0.8));
+    } finally {
+      await truncated.close();
+    }
+    const reader = releaseLines(archive, signal);
+    await expect(reader.next()).rejects.toThrow('ARCHIVE_ERROR');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 15000);
 it('validates, filters, preserves geography and excludes birth years', () => {
   const record = {
     id: randomUUID(),

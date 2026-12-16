@@ -54,8 +54,12 @@ export async function processBatch(
     : null;
   const selected: Edition[] = [];
   const issues: { code: string; line: number; mbid: string | null }[] = [];
-  function sample(code: keyof typeof initial, mbid?: string) {
-    if (++c[code] <= 5)
+  function sample(
+    counter: keyof typeof initial,
+    mbid?: string,
+    code: string = counter,
+  ) {
+    if (++c[counter] <= 5)
       issues.push({ code, line: c.processed, mbid: mbid ?? null });
   }
   for (const r of rows) {
@@ -65,7 +69,9 @@ export async function processBatch(
       c[k] += r.stats[k];
     if (r.error) {
       c.invalid++;
-      sample(r.error === 'invalid' ? 'invalidInput' : r.error, r.id);
+      if (r.error === 'RELEASE_LINE_TOO_LARGE')
+        sample('oversize', r.id, r.error);
+      else sample(r.error === 'invalid' ? 'invalidInput' : r.error, r.id);
       continue;
     }
     c.audioRead += r.tracks.length;

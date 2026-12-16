@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { normalizeRecording, maxFacts } from './recording.js';
 import { firstYear, kinds } from './release-group.js';
+import { releaseLineTooLarge } from './input.js';
 
 const uuid = z.uuid().toLowerCase();
 function obj(x: unknown): Record<string, unknown> {
@@ -43,7 +44,7 @@ export type Track = {
   duration: number | null;
   rec: Audio;
 };
-export function parseRelease(line: string | null) {
+export function parseRelease(line: string | null | typeof releaseLineTooLarge) {
   const stats = {
     videosSkipped: 0,
     dataSkipped: 0,
@@ -57,11 +58,17 @@ export function parseRelease(line: string | null) {
     badDurations: 0,
   };
   function reject(
-    error: 'invalid' | 'positions' | 'oversize' | 'noAudio',
+    error:
+      | 'invalid'
+      | 'positions'
+      | 'oversize'
+      | 'noAudio'
+      | 'RELEASE_LINE_TOO_LARGE',
     id?: string,
   ) {
     return { error, stats, id, tracks: undefined };
   }
+  if (line === releaseLineTooLarge) return reject('RELEASE_LINE_TOO_LARGE');
   if (!line) return reject('invalid');
   let r: Record<string, unknown>;
   try {

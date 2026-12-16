@@ -333,6 +333,8 @@ npm run mb -- release-resume 42
 
 Проверка statfs перед проходом и каждой порцией. По умолчанию резерв 30 ГиБ на каждом томе. При LOW_DISK_SPACE или DISK_CHECK_FAILED запуск переходит в PAUSED. Проверьте место и пути перед resume. Резерв не гарантирует завершения большой транзакции и не учитывает будущий WAL, нагрузку соседних процессов и квоты. SIGINT/SIGTERM позволяют остановиться на зафиксированной границе. После потери сессии проверьте отчёт RUNNING. Resume проверяет параметры и хеш, распаковывает с начала до курсора. Изменённый снимок требует нового запуска.
 
+Строка длиннее 32 МиБ пропускается потоково. Она увеличивает `processed`, `invalid` и `oversize`. Первые пять oversized-записей за запуск, включая превышения лимитов вложенных фактов, получают диагностический пример. Для превышения лимита строки пример имеет код `RELEASE_LINE_TOO_LARGE` и содержит её физический номер. Ошибка распаковки по-прежнему останавливает запуск.
+
 Только после отдельного согласования полного запуска выберите **один** режим. Страновой фильтр экономит запись, но всё равно читает XZ до конца. До решения измерьте свободное место, рост базы и WAL, время SHA-256 и скорость на одинаковом диапазоне. Для ограниченного прохода к release-all можно добавить `--max-lines 1000`.
 
 ```bash
@@ -341,3 +343,41 @@ npm run mb -- release-all --countries RU,BY,KZ --batch 100
 ```
 
 Правила отбора и повторного прохода описаны в [DATA_SOURCES.md](docs/DATA_SOURCES.md).
+
+### Возобновление Release №11 после TASK-017D
+
+На Selectel оператор выполняет команды из каталога backend с проверенной ревизией TASK-017D, используя Node.js проекта, системный `bsdtar` и действующую конфигурацию `DATABASE_URL` для каталога. Убедитесь, что прошлый процесс завершён, и укажите фактические тома PostgreSQL и WAL. Для общего тома можно указать один путь в обеих переменных. Для этого исправления достаточно собрать CLI из новой ревизии.
+
+```bash
+set -euo pipefail
+bsdtar --version
+npm ci
+npm run db:generate
+npm run build
+
+cli=dist/importer/musicbrainz/main.js
+sha=498421f411f49f6408dc65a6a076fb760304c76fd4256772e05648462e1280de
+report=$(node --env-file-if-exists=.env "$cli" release-report 11)
+release_file=$(node -e '
+  const { id, state, stopCode, params: p, counters: c } =
+    JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+  if (id !== 11 || state !== "PAUSED" || stopCode !== "RELEASE_LINE_TOO_LARGE" ||
+      p.sha256 !== process.argv[1] || p.batch !== 100 || p.countries.length !== 0 ||
+      p.limit !== null || p.maxLines !== null ||
+      c.processed !== 555720 || c.selected !== 544940 || c.inserted !== 535048 ||
+      c.repeated !== 9892 || c.batches !== 5724 || c.oversize !== 0) {
+    throw new Error("Run 11 differs from the original paused checkpoint");
+  }
+  console.log(p.file);
+' "$sha" <<< "$report")
+actual=$(sha256sum < "$release_file")
+test "${actual%% *}" = "$sha"
+
+export MB_PG_PATHS="${PG_VOLUME:?}:${WAL_VOLUME:?}"
+export MB_RESERVE_GIB=30
+df -h -- "$PG_VOLUME" "$WAL_VOLUME"
+node --env-file-if-exists=.env "$cli" release-resume 11
+node --env-file-if-exists=.env "$cli" release-report 11
+```
+
+Этот предварительный контроль предназначен для первой попытки возобновления. Resume использует сохранённый путь и параметры, заново проверяет SHA-256 и читает архив до строки 555 720. До конца этого чтения счётчики не растут. После обработки проблемной строки ожидается рост `oversize` и диагностический пример. После новой паузы проверьте свежий отчёт и причину остановки, затем возобновляйте тот же runId исправленным CLI. Старый CLI снова остановится на oversized-строке, в том числе при её повторном чтении из уже зафиксированного префикса.

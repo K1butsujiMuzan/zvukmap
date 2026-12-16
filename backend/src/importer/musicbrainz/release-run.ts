@@ -5,7 +5,7 @@ import { PrismaClient } from '../../generated/prisma/client.js';
 import { detailRunner } from './detail-run.js';
 import { initial, processBatch } from './release-batch.js';
 import { parseRelease, type Row } from './release.js';
-import { lines, snapshot } from './input.js';
+import { releaseLines, releaseLineTooLarge, snapshot } from './input.js';
 
 export async function checkDisk() {
   const paths = process.env.MB_PG_PATHS?.split(delimiter);
@@ -33,7 +33,11 @@ const runner = detailRunner(
   processBatch,
   (r) => r.tracks?.length ?? 0,
   2000,
-  { weight: (r) => [r.stats.creditCount, r.stats.isrcCount], check: checkDisk },
+  {
+    weight: (r) => [r.stats.creditCount, r.stats.isrcCount],
+    check: checkDisk,
+    oversizedRow: () => parseRelease(releaseLineTooLarge),
+  },
 );
 export const importReleases = runner.runImport;
 export const loadReleases = runner.load;
@@ -70,9 +74,9 @@ export async function analyzeReleases(
     bytes = tracks = credits = codes = 0;
   }
   try {
-    for await (const line of lines(file, signal, 'release')) {
+    for await (const line of releaseLines(file, signal)) {
       const row = parseRelease(line),
-        size = line ? Buffer.byteLength(line) : 0,
+        size = typeof line === 'string' ? Buffer.byteLength(line) : 0,
         n = row.tracks?.length ?? 0;
       maxBytes = Math.max(maxBytes, size);
       if (

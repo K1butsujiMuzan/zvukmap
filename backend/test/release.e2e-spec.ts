@@ -1,5 +1,6 @@
 import { randomUUID, randomBytes } from 'node:crypto';
-import { writeFile, unlink } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { writeFile, unlink, mkdir, mkdtemp, open, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Test } from '@nestjs/testing';
@@ -14,11 +15,9 @@ import {
   loadReleases,
   analyzeReleases,
 } from '../src/importer/musicbrainz/release-run.js';
-import {
-  initial,
-  processBatch,
-} from '../src/importer/musicbrainz/release-batch.js';
+import { processBatch } from '../src/importer/musicbrainz/release-batch.js';
 import { parseRelease } from '../src/importer/musicbrainz/release.js';
+import { releaseLineTooLarge } from '../src/importer/musicbrainz/input.js';
 import { withWriter } from '../src/importer/session.js';
 
 const url = getTestDatabaseUrl(),
@@ -258,26 +257,165 @@ it('splits a large edition and rolls back a failed batch including its checkpoin
     recordingsInserted: 2100,
   });
   const row = edition(track(1, song(a)));
+  const saved = await loadReleases(db, result.id);
+  const issueCount = await db.importIssue.count({
+    where: { runId: result.id },
+  });
   await expect(
     withWriter(url, (write) =>
       write(async (tx) => {
-        await processBatch(
+        const c = await processBatch(
           tx,
           result.id,
-          initial,
-          [parseRelease(JSON.stringify(row))],
+          saved.counters,
+          [
+            ...Array.from({ length: 6 }, () =>
+              parseRelease(releaseLineTooLarge),
+            ),
+            parseRelease(JSON.stringify(row)),
+          ],
           { countries: [], limit: null, observedAt: options.timestamp },
+        );
+        expect(c).toMatchObject({
+          processed: 8,
+          oversize: 6,
+          invalid: 6,
+          inserted: 2,
+          issues: 5,
+        });
+        const issues = await tx.importIssue.findMany({
+          where: { runId: result.id, code: 'RELEASE_LINE_TOO_LARGE' },
+          orderBy: { itemKey: 'asc' },
+        });
+        expect(issues.map((issue) => issue.details)).toEqual(
+          [2, 3, 4, 5, 6].map((line) => ({ line, mbid: null })),
         );
         await tx.$queryRaw`SELECT 1/0`;
       }),
     ),
-  ).rejects.toThrow();
+  ).rejects.toThrow(/division by zero/);
   expect(
     await db.releaseExternalId.count({ where: { externalId: row.id } }),
   ).toBe(0);
-  expect((await loadReleases(db, result.id)).counters.tracksInserted).toBe(
-    2100,
+  expect(await loadReleases(db, result.id)).toEqual(saved);
+  expect(await db.importIssue.count({ where: { runId: result.id } })).toBe(
+    issueCount,
   );
+}, 30000);
+
+it('resumes a TASK-017C archive checkpoint and replays a committed oversized row exactly once', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'mb-release-'));
+  try {
+    const first = edition(track(1, song(a)));
+    const next = edition(track(1, song(a)));
+    await mkdir(join(root, 'mbdump'));
+    const input = await open(join(root, 'mbdump', 'release'), 'w');
+    try {
+      const prefix = JSON.stringify(first) + '\n';
+      await input.write(prefix);
+      await input.write(
+        '\n' + JSON.stringify(next),
+        Buffer.byteLength(prefix) + 32 * 2 ** 20 + 1,
+      );
+    } finally {
+      await input.close();
+    }
+    await writeFile(join(root, 'TIMESTAMP'), '2026-12-12 01:31:52.58973+00\n');
+    await writeFile(join(root, 'REPLICATION_SEQUENCE'), '191182\n');
+    await writeFile(join(root, 'SCHEMA_SEQUENCE'), '31\n');
+    const archive = join(root, 'release.tar.xz');
+    execFileSync(process.platform === 'win32' ? 'tar.exe' : 'bsdtar', [
+      '-cJf',
+      archive,
+      '-C',
+      root,
+      'TIMESTAMP',
+      'REPLICATION_SEQUENCE',
+      'SCHEMA_SEQUENCE',
+      'mbdump/release',
+    ]);
+
+    let id = 0;
+    const before = new AbortController();
+    await expect(
+      importReleases(
+        url,
+        { ...options, file: archive, timestamp: null, limit: null, batch: 1 },
+        before.signal,
+        (runId) => {
+          id = runId;
+        },
+        () => before.abort(),
+      ),
+    ).rejects.toThrow();
+    // Reproduce the TASK-017C persisted state just before its fatal oversized row.
+    const legacy = await db.importRun.update({
+      where: { id },
+      data: { stopCode: 'RELEASE_LINE_TOO_LARGE' },
+      include: { scopes: true },
+    });
+    expect(legacy.rulesVersion).toBe('mb-release-1');
+    expect(legacy.scopes[0]).toMatchObject({
+      cursor: { line: 1 },
+      counters: { processed: 1, selected: 1, inserted: 1, oversize: 0 },
+    });
+
+    const after = new AbortController();
+    await expect(
+      importReleases(
+        url,
+        id,
+        after.signal,
+        () => {},
+        (line) => {
+          if (line === 2) after.abort();
+        },
+      ),
+    ).rejects.toThrow();
+    expect(await loadReleases(db, id)).toMatchObject({
+      state: 'PAUSED',
+      stopCode: 'CANCELLED',
+      counters: {
+        processed: 2,
+        oversize: 1,
+        invalid: 1,
+        selected: 1,
+        issues: 1,
+      },
+    });
+    expect(
+      await importReleases(url, id, new AbortController().signal, () => {}),
+    ).toMatchObject({
+      state: 'COMPLETED',
+      stopCode: 'EOF',
+      counters: {
+        processed: 3,
+        oversize: 1,
+        invalid: 1,
+        selected: 2,
+        inserted: 2,
+        repeated: 0,
+        batches: 3,
+        issues: 1,
+      },
+    });
+    expect(
+      await db.importIssue.findMany({ where: { runId: id } }),
+    ).toMatchObject([
+      {
+        itemKey: '2',
+        code: 'RELEASE_LINE_TOO_LARGE',
+        details: { line: 2, mbid: null },
+      },
+    ]);
+    expect(
+      await db.releaseExternalId.count({
+        where: { externalId: { in: [first.id, next.id] } },
+      }),
+    ).toBe(2);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 }, 30000);
 it('pauses at committed rows, handles low space and resumes up to maxLines', async () => {
   const rows = Array.from({ length: 4 }, () => edition(track(1, song(a))));
