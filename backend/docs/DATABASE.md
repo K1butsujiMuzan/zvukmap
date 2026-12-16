@@ -75,6 +75,7 @@ MusicBrainz служит основой каталога. Теги типов Pe
 | Таблица | Поля и связи | Ограничения и дополнительные индексы |
 | --- | --- | --- |
 | `release_group` | `id ID PK`, `title text`, `kind text?` (ALBUM, EP, SINGLE, OTHER), `first_release_year smallint?` (1–9999), `P` | Объединение изданий по подтверждённому идентификатору. Дополнительных индексов нет. |
+| `album_cover` | `group_id PK → release_group.id`, уникальные UUID `group_mbid` и `release_mbid`, `source`, `snapshot_at`, `imported_at` | Одна лицевая обложка конкретного издания CAA для ALBUM. Сохраняются MBID и время снимка. Изображения и конечные редиректы не копируются. Конфликты пропускаются без перезаписи. |
 | `release` | `id ID PK`, `group_id ID? → release_group.id`, `title text`, `release_year smallint?`, `P` | Год положительный. Индекс `(group_id,release_year,id)`. Издание может быть известно до группы. |
 | `recording` | `id ID PK`, `title text`, `duration_ms integer?`, `P` | `duration_ms > 0` при наличии. Дополнительных индексов нет. |
 | `release_track` | `release_id ID → release.id`, `medium_position integer`, `track_position integer`, `recording_id ID → recording.id`, `mb_track_id uuid?`, `display_number text?`, `title text?`, `duration_ms integer?`, `P` | PK `(release_id,medium_position,track_position)`; UQ `(mb_track_id)` с несколькими `NULL`; индекс `(recording_id,release_id)`. `medium_position > 0`, `track_position >= 0` для нулевой позиции при наличии, длительность положительна. `display_number` сохраняет исходное обозначение, включая буквенные номера. |
@@ -204,3 +205,7 @@ erDiagram
 ### Release и позиции (TASK-017C)
 
 Потоковый импорт проверяет ключ позиции и глобальный mb_track_id до записи. В TASK-017C автоматический перенос MB Track ID отключён даже при свободной цели. Противоречащие Recording, группы или позиции отклоняют издание целиком. Повтор одного Release MBID внутри порции после первого принятого экземпляра считается duplicate. Уже подтверждённые поля и связи сохраняются, допустимо заполнение NULL. Никаких удалений при сокращении входного списка. Новые группы и записи допускаются без локальных кредитов. Схема и миграции прежние.
+
+### Индексы ресурсов TASK-032
+
+Миграции 20261216234000 и 20261216234100 создают CONCURRENTLY два частичных индекса artist_resource по (kind, artist_id) для обычных HTTPS и остальных URI. Запрос globalResources должен сохранять точное соответствие предикату индексов. Неопределённые ссылки проходят прежнюю проверку URL в Node. Prisma не описывает эти предикаты в модели, при изменениях схемы проверять SQL миграций.

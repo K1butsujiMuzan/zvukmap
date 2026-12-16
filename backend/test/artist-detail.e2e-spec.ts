@@ -121,6 +121,16 @@ async function seed(db: PrismaService) {
   const compilation = await db.releaseGroup.create({
     data: { ...fact, title: 'Sampler' },
   });
+  const coverId = randomUUID();
+  await db.albumCover.create({
+    data: {
+      groupId: album.id,
+      groupMbid: randomUUID(),
+      releaseMbid: coverId,
+      source: 'cover_art_archive',
+      snapshotAt: new Date(),
+    },
+  });
   await db.releaseGroupArtist.createMany({
     data: [
       { ...fact, artistId, releaseGroupId: solo.id },
@@ -250,6 +260,7 @@ async function seed(db: PrismaService) {
     solo,
     album,
     compilation,
+    coverId,
     edition,
     sampler,
     independent,
@@ -509,6 +520,7 @@ describe('Public artist details (e2e)', () => {
       {
         id: String(data.solo.id),
         title: 'Unissued',
+        cover: null,
         firstReleaseYear: 2005,
         kind: 'ALBUM',
         associationTypes: ['RELEASE_GROUP_CREDIT'],
@@ -523,6 +535,12 @@ describe('Public artist details (e2e)', () => {
       {
         id: String(data.album.id),
         title: 'Album',
+        cover: {
+          imageUrl: `https://coverartarchive.org/release/${data.coverId}/front-500`,
+          source: 'cover_art_archive',
+          releaseMbid: data.coverId,
+          sourceUrl: `https://musicbrainz.org/release/${data.coverId}/cover-art`,
+        },
         firstReleaseYear: null,
         kind: 'ALBUM',
         associationTypes: [
@@ -533,6 +551,7 @@ describe('Public artist details (e2e)', () => {
       },
       {
         id: String(data.compilation.id),
+        cover: null,
         title: 'Sampler',
         firstReleaseYear: null,
         kind: null,

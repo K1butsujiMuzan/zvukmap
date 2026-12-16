@@ -46,7 +46,24 @@ export type AssociationType = (typeof associationTypes)[number];
 const releaseGroupKinds = ['ALBUM', 'EP', 'SINGLE', 'OTHER'] as const;
 export type ReleaseGroupKind = (typeof releaseGroupKinds)[number];
 
+export class AlbumCoverDto {
+  @ApiProperty({ format: 'uri' })
+  imageUrl!: string;
+
+  @ApiProperty({ enum: ['cover_art_archive'] })
+  source!: 'cover_art_archive';
+
+  @ApiProperty({ format: 'uuid' })
+  releaseMbid!: string;
+
+  @ApiProperty({ format: 'uri' })
+  sourceUrl!: string;
+}
+
 export class ArtistReleaseGroup {
+  @ApiProperty({ type: AlbumCoverDto, nullable: true })
+  cover!: AlbumCoverDto | null;
+
   @ApiProperty(localIdSchema)
   id!: string;
 

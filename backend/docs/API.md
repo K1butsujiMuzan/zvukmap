@@ -191,7 +191,7 @@ GET /api/artists?countryCode=RUS&regionId=RU-MOW&cityId=1159151585&limit=100
 | Метод и путь | Ответ |
 | --- | --- |
 | `GET /api/artists/:artistId` | `ArtistDetail` с профилем, подтверждёнными связями и показателями. |
-| `GET /api/artists/:artistId/release-groups` | Страница групп изданий с `id`, `title`, `kind`, `firstReleaseYear` и `associationTypes`. |
+| `GET /api/artists/:artistId/release-groups` | Страница групп изданий с `id`, `title`, `kind`, `firstReleaseYear`, `associationTypes` и `cover`. |
 | `GET /api/artists/:artistId/releases` | Страница изданий с `id`, `title`, `releaseGroupId`, `releaseYear` и `associationTypes`. Опциональный `releaseGroupId` ограничивает выборку конкретной группой. |
 | `GET /api/artists/:artistId/recordings` | Страница записей с прямым кредитом артиста. Каждая запись содержит `id`, `title`, `durationMs` и `playback`. |
 | `GET /api/artists/:artistId/releases/:releaseId/tracks` | Страница полного трек-листа связанного издания. Элемент содержит `mediumPosition`, `trackPosition`, `displayNumber`, `title`, `durationMs` и `recording` в той же форме, что в коллекции записей. Заголовок и длительность на уровне позиции отражают сохранённые данные издания. |
@@ -214,12 +214,14 @@ GET /api/artists/123/recordings?limit=10
 GET /api/artists/123/releases/456/tracks
 ```
 
+Для фронтенда — в `items[].cover` может прийти объект с `imageUrl`, `source` (`cover_art_archive`), `releaseMbid` и `sourceUrl`. Отображайте `imageUrl` как обычное изображение с поддержкой редиректов и ссылкой на `sourceUrl`. При `null`, отсутствии поля в старой сборке или ошибке загрузки оставьте место без обложки. Это обложка конкретного издания группы. Отдельный запрос на каждый альбом к backend не нужен. Сведения об источнике не означают передачу прав на изображение.
+
 Условный пример группы изданий, доступной по прямому кредиту до загрузки изданий.
 
 ```json
 {
   "items": [
-    { "id": "42", "title": "Album", "kind": "ALBUM", "firstReleaseYear": 2005, "associationTypes": ["RELEASE_GROUP_CREDIT"] }
+    { "id": "42", "title": "Album", "kind": "ALBUM", "firstReleaseYear": 2005, "associationTypes": ["RELEASE_GROUP_CREDIT"], "cover": null }
   ],
   "nextCursor": null
 }

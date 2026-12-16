@@ -67,8 +67,14 @@ export function artistReleaseGroups(
       ORDER BY id
       LIMIT ${take}
     )
-    SELECT work.id, work.title, work.kind, work.first_release_year AS "firstReleaseYear", page."associationTypes"
+    SELECT work.id, work.title, work.kind, work.first_release_year AS "firstReleaseYear", page."associationTypes",
+      CASE WHEN art.group_id IS NOT NULL THEN jsonb_build_object(
+        'imageUrl', 'https://coverartarchive.org/release/' || art.release_mbid || '/front-500',
+        'source', art.source, 'releaseMbid', art.release_mbid,
+        'sourceUrl', 'https://musicbrainz.org/release/' || art.release_mbid || '/cover-art'
+      ) END AS cover
     FROM page JOIN release_group work ON work.id = page.id
+    LEFT JOIN album_cover art ON art.group_id = work.id
     ORDER BY work.id
   `;
 }

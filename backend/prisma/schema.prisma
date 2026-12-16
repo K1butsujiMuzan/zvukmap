@@ -370,6 +370,7 @@ model ImportIssue {
 }
 
 model ReleaseGroup {
+  cover                   AlbumCover?
   firstReleaseYear        Int?                     @map("first_release_year") @db.SmallInt
   id                      Int                      @id @default(autoincrement())
   title                   String
@@ -382,6 +383,18 @@ model ReleaseGroup {
   releaseGroupArtists     ReleaseGroupArtist[]
 
   @@map("release_group")
+}
+
+model AlbumCover {
+  groupId     Int          @id @map("group_id")
+  groupMbid   String       @unique @map("group_mbid") @db.Uuid
+  releaseMbid String       @unique @map("release_mbid") @db.Uuid
+  source      String
+  snapshotAt  DateTime     @map("snapshot_at") @db.Timestamptz(6)
+  importedAt  DateTime     @default(now()) @map("imported_at") @db.Timestamptz(6)
+  group       ReleaseGroup @relation(fields: [groupId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@map("album_cover")
 }
 
 model Release {
