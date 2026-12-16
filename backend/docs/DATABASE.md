@@ -32,6 +32,8 @@ PostgreSQL 17, Prisma 7 и `@prisma/adapter-pg` согласно текущем�
 
 ### Исполнители, жанры и связи
 
+TASK-025 сохраняет QID по ключу `wikidata / artist_qid / Q…` с EXPLICIT_LINK и evidence_ref на Artist или P434. Связь с MBID читается по общему artist_id без дампа. PK защищает владельца внешнего ID, обратную уникальность проверяет импортёр под блокировкой ADR-006. Миграция 20261216230000_artist_image_attribution добавляет четыре nullable-поля для совместимости. Новые IMAGE источника wikimedia_commons требуют всех четырёх, rights_ref содержит URL лицензии или Public Domain Mark, uri — адрес миниатюры. Существующие изображения не заменяются.
+
 TASK-014 использует существующие ключи. Для MusicBrainz соответствие ищется по `musicbrainz / artist_mbid / MBID`. Ресурсы и участие сохраняют источник `musicbrainz`. Код жанра — `mb:genre:<MBID>`, термин — `genre:<MBID>`. Источник термина и привязки — `musicbrainz_genres_by_nc_sa_3` с указанием лицензии в data_source. observed_at берётся из снимка первого сохранения факта. Повторный проход добавляет недостающие строки без удаления предыдущих. Даты участия и признак актуальности отсутствуют.
 
 | Таблица | Поля и связи | Ограничения и дополнительные индексы |
@@ -43,7 +45,7 @@ TASK-014 использует существующие ключи. Для MusicB
 | `genre_term` | `source_code text → data_source.code`, `term_key text`, `label text`, `genre_id ID → genre.id`, `observed_at T` | PK `(source_code,term_key)`; индекс `(genre_id)`. Только подтверждённые термины. Ключ различает жанр провайдера и тег из согласованного словаря. |
 | `artist_genre` | `artist_id ID → artist.id`, `source_code text`, `term_key text`, `observed_at T` | PK `(artist_id,source_code,term_key)`; FK `(source_code,term_key) → genre_term`. Индекс `(source_code,term_key,artist_id)` для обратной фильтрации. Канонический жанр определяется через термин, исходную метку можно восстановить. |
 | `artist_geo` | `artist_id ID → artist.id`, `area_id ID → geo_area.id`, `kind text`, `evidence_key text`, `evidence_ref text`, `P` | PK `(artist_id,source_code,evidence_key)`; индекс `(area_id,kind,artist_id)`. `evidence_key` устойчив для факта внутри источника, например имя одиночного поля MusicBrainz или идентификатор подтверждённого отношения. `evidence_ref` хранит компактное основание (поле, MBID области или код, применённое правило сопоставления). |
-| `artist_resource` | `artist_id ID → artist.id`, `kind text` (IMAGE, OFFICIAL_SITE, SOCIAL, MUSIC_LINK, CONTACT), `uri text`, `label text?`, `rights_ref text?`, `P` | PK `(artist_id,kind,source_code,uri)`. HTTPS для ссылок, `mailto:` допустим для подтверждённого профессионального контакта. БД ограничивает схему URI по типу ресурса, приложение полностью проверяет адрес и тип, для изображения требуется подтверждение прав в `rights_ref`. Дополнительных индексов нет. |
+| `artist_resource` | `artist_id ID → artist.id`, `kind text` (IMAGE, OFFICIAL_SITE, SOCIAL, MUSIC_LINK, CONTACT), `uri text`, `label text?`, `rights_ref text?`, `author text?`, `file_page_url text?`, `license_name text?`, `attribution_text text?`, `P` | PK `(artist_id,kind,source_code,uri)`. HTTPS для ссылок, `mailto:` допустим для подтверждённого профессионального контакта. БД ограничивает схему URI по типу ресурса, приложение полностью проверяет адрес и тип, для изображения требуется подтверждение прав в `rights_ref`. Дополнительных индексов нет. |
 | `artist_popularity` | `artist_id ID → artist.id`, `platform text`, `metric_code text`, `value numeric(24,6)`, `measured_at T?`, `P` | PK `(artist_id,source_code,platform,metric_code)`; `CHECK` исключает отрицательные значения и `NaN`. Единица и окно входят в определение метрики. Индекс `(source_code,platform,metric_code,value DESC,artist_id)`. На P0 хранится последнее принятое измерение отдельно для каждой комбинации источника, платформы и метрики. |
 
 Начальный справочник `genre` формируется из подтверждённых жанров MusicBrainz. `genre_term` связывает подтверждённый термин источника с жанром по идентификатору или явному соответствию. Теги без подтверждённого сопоставления не создают жанры автоматически. Для MVP достаточно справочника и явных соответствий.
@@ -94,7 +96,7 @@ MusicBrainz служит основой каталога. Теги типов Pe
 
 | Таблица | Целевой FK | Пример пространства имён |
 | --- | --- | --- |
-| `artist_external_id` | `artist_id ID → artist.id` | `artist_mbid` |
+| `artist_external_id` | `artist_id ID → artist.id` | `artist_mbid`, `artist_qid` |
 | `release_group_external_id` | `release_group_id ID → release_group.id` | `release_group_mbid` |
 | `release_external_id` | `release_id ID → release.id` | `release_mbid` |
 | `recording_external_id` | `recording_id ID → recording.id` | `recording_mbid` |

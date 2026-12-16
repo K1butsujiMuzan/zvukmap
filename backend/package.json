@@ -33,6 +33,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:status": "prisma migrate status",
+    "artist:photos": "node --env-file-if-exists=.env dist/importer/photos/main.js",
     "mb:geo-audit": "node dist/importer/musicbrainz/geo-audit.js",
     "mb:geo": "node --env-file-if-exists=.env dist/importer/musicbrainz/geo-main.js",
     "mb": "node --env-file-if-exists=.env dist/importer/musicbrainz/main.js",

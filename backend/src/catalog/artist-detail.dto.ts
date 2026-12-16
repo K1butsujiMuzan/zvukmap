@@ -1,5 +1,9 @@
 import { ApiProperty, PickType, OmitType } from '@nestjs/swagger';
-import { CatalogArtist } from './catalog.dto.js';
+import {
+  CatalogArtist,
+  ImageAttribution,
+  attributionOptions,
+} from './catalog.dto.js';
 
 export const linkResourceKinds = [
   'OFFICIAL_SITE',
@@ -37,6 +41,7 @@ class ArtistResource {
 class ArtistImage extends ArtistResource {
   @ApiProperty()
   rightsRef!: string;
+  @ApiProperty(attributionOptions) attribution!: ImageAttribution | null;
 }
 
 class ArtistLink extends ArtistResource {
@@ -44,7 +49,10 @@ class ArtistLink extends ArtistResource {
   kind!: LinkResourceKind;
 }
 
-export class ArtistDetail extends OmitType(CatalogArtist, ['imageUrl']) {
+export class ArtistDetail extends OmitType(CatalogArtist, [
+  'imageUrl',
+  'imageAttribution',
+]) {
   @ApiProperty({ type: [ArtistAlias] })
   aliases!: ArtistAlias[];
 

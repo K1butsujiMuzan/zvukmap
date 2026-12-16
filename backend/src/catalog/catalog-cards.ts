@@ -21,10 +21,13 @@ export function catalogGenres(tx: Prisma.TransactionClient, ids: number[]) {
 export async function catalogFacts(
   tx: Prisma.TransactionClient,
   artists: readonly Pick<ArtistRow, 'id' | 'name' | 'kind'>[],
-): Promise<Omit<CatalogArtist, 'imageUrl'>[]> {
+): Promise<Omit<CatalogArtist, 'imageUrl' | 'imageAttribution'>[]> {
   if (!artists.length) return [];
   const ids = artists.map(({ id }) => id);
-  const cards = new Map<number, Omit<CatalogArtist, 'imageUrl'>>(
+  const cards = new Map<
+    number,
+    Omit<CatalogArtist, 'imageUrl' | 'imageAttribution'>
+  >(
     artists.map(({ id, name, kind }) => [
       id,
       {
@@ -85,6 +88,37 @@ export async function catalogFacts(
   return [...cards.values()];
 }
 
+export const attributionSelect = {
+  author: true,
+  filePageUrl: true,
+  licenseName: true,
+  rightsRef: true,
+  attributionText: true,
+} as const;
+export function attribution({
+  author,
+  filePageUrl,
+  licenseName,
+  rightsRef,
+  attributionText,
+}: Prisma.ArtistResourceGetPayload<{ select: typeof attributionSelect }>) {
+  return author &&
+    filePageUrl &&
+    isPublicHttps(filePageUrl) &&
+    licenseName &&
+    rightsRef &&
+    isPublicHttps(rightsRef) &&
+    attributionText
+    ? {
+        author,
+        filePageUrl,
+        licenseName,
+        licenseUrl: rightsRef,
+        attributionText,
+      }
+    : null;
+}
+
 export async function catalogCards(
   tx: Prisma.TransactionClient,
   artists: readonly ArtistRow[],
@@ -94,17 +128,21 @@ export async function catalogCards(
     catalogFacts(tx, artists),
     tx.artistResource.findMany({
       where: { artistId: { in: artists.map(({ id }) => id) }, kind: 'IMAGE' },
-      select: { artistId: true, uri: true },
+      select: { artistId: true, uri: true, ...attributionSelect },
       orderBy: [{ artistId: 'asc' }, { sourceCode: 'asc' }, { uri: 'asc' }],
     }),
   ]);
-  const imageUrls = new Map<string, string>();
-  for (const { artistId, uri } of images) {
-    const id = String(artistId);
-    if (!imageUrls.has(id) && isPublicHttps(uri)) imageUrls.set(id, uri);
+  const selected = new Map<string, (typeof images)[number]>();
+  for (const image of images) {
+    const id = String(image.artistId);
+    if (!selected.has(id) && isPublicHttps(image.uri)) selected.set(id, image);
   }
-  return cards.map((card) => ({
-    ...card,
-    imageUrl: imageUrls.get(card.id) ?? null,
-  }));
+  return cards.map((card) => {
+    const image = selected.get(card.id);
+    return {
+      ...card,
+      imageUrl: image?.uri ?? null,
+      imageAttribution: image ? attribution(image) : null,
+    };
+  });
 }

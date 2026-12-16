@@ -135,6 +135,21 @@ class CatalogPopularity {
   observedAt!: string;
 }
 
+export class ImageAttribution {
+  @ApiProperty() author!: string;
+  @ApiProperty({ format: 'uri' }) filePageUrl!: string;
+  @ApiProperty() licenseName!: string;
+  @ApiProperty({ format: 'uri' }) licenseUrl!: string;
+  @ApiProperty() attributionText!: string;
+}
+
+export const attributionOptions = {
+  type: ImageAttribution,
+  nullable: true,
+  description:
+    'При показе фотографии frontend обязан отображать атрибуцию, автора, ссылку на файл и лицензию со ссылкой. Текст выводить без HTML.',
+} as const;
+
 export class CatalogArtist {
   @ApiProperty({ example: '123' })
   id!: string;
@@ -147,6 +162,7 @@ export class CatalogArtist {
 
   @ApiProperty({ type: String, format: 'uri', nullable: true })
   imageUrl!: string | null;
+  @ApiProperty(attributionOptions) imageAttribution!: ImageAttribution | null;
 
   @ApiProperty({ type: [CatalogGenre] })
   genres!: CatalogGenre[];

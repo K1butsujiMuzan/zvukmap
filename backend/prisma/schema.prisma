@@ -574,6 +574,10 @@ model ArtistMember {
 }
 
 model ArtistResource {
+  author String?
+  filePageUrl String? @map("file_page_url")
+  licenseName String? @map("license_name")
+  attributionText String? @map("attribution_text")
   artistId   Int        @map("artist_id")
   kind       String
   uri        String

@@ -1335,6 +1335,7 @@ describe('HTTP and authentication (e2e)', () => {
           name,
           kind: null,
           imageUrl: null,
+          imageAttribution: null,
           genres: [],
           geography: [],
           popularity: [],

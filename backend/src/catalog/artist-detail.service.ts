@@ -2,7 +2,11 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { positiveInt32 } from '../map/pagination.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { catalogFacts } from './catalog-cards.js';
+import {
+  catalogFacts,
+  attribution,
+  attributionSelect,
+} from './catalog-cards.js';
 import {
   linkResourceKinds,
   type ArtistDetail,
@@ -80,7 +84,7 @@ export class ArtistDetailService {
                 uri: true,
                 label: true,
                 sourceCode: true,
-                rightsRef: true,
+                ...attributionSelect,
               },
             }),
             tx.artist.findMany({
@@ -96,13 +100,19 @@ export class ArtistDetailService {
           ]);
         const images: ArtistDetail['images'] = [];
         const links: ArtistDetail['links'] = [];
-        for (const { kind, rightsRef, ...resource } of resources) {
+        for (const row of resources) {
+          const { kind, rightsRef, uri, label, sourceCode } = row;
+          const resource = { uri, label, sourceCode };
           if (
             kind === 'IMAGE' &&
             rightsRef?.trim() &&
             isPublicHttps(resource.uri)
           ) {
-            images.push({ ...resource, rightsRef });
+            images.push({
+              ...resource,
+              rightsRef,
+              attribution: attribution(row),
+            });
           }
           if (isLinkKind(kind) && isPublicArtistLink(resource.uri, kind)) {
             links.push({ ...resource, kind });

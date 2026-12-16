@@ -157,6 +157,7 @@ GET /api/artists?countryCode=RUS&regionId=RU-MOW&cityId=1159151585&limit=100
       "name": "Artist name",
       "kind": null,
       "imageUrl": null,
+      "imageAttribution": null,
       "genres": [{ "id": "rock", "name": "Rock" }],
       "geography": [
         {
@@ -171,7 +172,11 @@ GET /api/artists?countryCode=RUS&regionId=RU-MOW&cityId=1159151585&limit=100
 }
 ```
 
-`id` — локальный строковый ID, совместимый с `GET /api/artists/:artistId/geography`. `imageUrl` берётся из локально сохранённого изображения с подтверждёнными правами. Элемент `popularity` содержит `sourceCode`, `platform`, `metricCode`, точное десятичное `value` строкой, `measuredAt` (ISO 8601 или `null`) и `observedAt` (ISO 8601). Отсутствующие жанры, география и наблюдения представлены пустыми массивами. Пустая страница — `200` с `items: []` и `nextCursor: null`.
+`id` — локальный строковый ID, совместимый с `GET /api/artists/:artistId/geography`. Поля `imageUrl` и `imageAttribution` выбираются из одной записи IMAGE. Хранится внешний URL. Без фото оба значения null. У старых изображений без полного набора полей атрибуция может быть null.
+
+**Frontend обязан при показе изображения с атрибуцией** вывести автора, текст атрибуции, ссылку на страницу файла и название лицензии со ссылкой. Ссылки из кредита следует сохранять. Выводить текст безопасно без интерпретации HTML. Если выполнить условия нельзя, изображение не показывать. Общая структура imageAttribution и images[].attribution — null или объект с пятью строками `author`, `filePageUrl`, `licenseName`, `licenseUrl` и `attributionText`.
+
+Элемент `popularity` содержит `sourceCode`, `platform`, `metricCode`, точное десятичное `value` строкой, `measuredAt` (ISO 8601 или `null`) и `observedAt` (ISO 8601). Отсутствующие жанры, география и наблюдения представлены пустыми массивами. Пустая страница — `200` с `items: []` и `nextCursor: null`.
 
 `400` возвращается для неверных параметров, несовместимой иерархии, неизвестного жанра, метрики без локальных наблюдений и курсора от другого запроса. `404` означает неизвестный map ID указанного уровня. Ошибки используют формат Nest из раздела 3.
 
@@ -189,7 +194,7 @@ GET /api/artists?countryCode=RUS&regionId=RU-MOW&cityId=1159151585&limit=100
 
 Карточка содержит `id`, `name`, `kind`, `aliases` с именем и локалью, `birthYear`, `deathYear`, `activeFromYear` и `activeToYear`. Для групп сохранённые годы начала и конца могут означать существование коллектива. `genres`, `geography` и `popularity` используют формат каталога. География включает все подтверждённые типы связей, `area.id` содержит map ID. `members` и `groups` содержат `id`, `name` и `kind` связанных артистов и означают известное участие, включая историческое.
 
-В `images` возвращаются `uri`, `label`, `sourceCode` и `rightsRef`. В `links` возвращаются `uri`, `label`, `sourceCode` и `kind` из `OFFICIAL_SITE`, `SOCIAL`, `MUSIC_LINK`, `CONTACT`. `CONTACT` используется для сохранённых подтверждённых публичных профессиональных контактов. `playback` содержит `platform`, `kind`, `uri`, `expiresAt` и `sourceCode`. Типы — `EMBED`, `PREVIEW` и `EXTERNAL_LINK`. Вариант должен иметь допустимый HTTPS URL и действующий срок, если он задан. Для `EMBED` и `PREVIEW` требуется основание использования.
+В `images` возвращаются `uri`, `label`, `sourceCode`, `rightsRef` и `attribution` для каждого файла по правилам раздела 5.2. В `links` возвращаются `uri`, `label`, `sourceCode` и `kind` из `OFFICIAL_SITE`, `SOCIAL`, `MUSIC_LINK`, `CONTACT`. `CONTACT` используется для сохранённых подтверждённых публичных профессиональных контактов. `playback` содержит `platform`, `kind`, `uri`, `expiresAt` и `sourceCode`. Типы — `EMBED`, `PREVIEW` и `EXTERNAL_LINK`. Вариант должен иметь допустимый HTTPS URL и действующий срок, если он задан. Для `EMBED` и `PREVIEW` требуется основание использования.
 
 Группа изданий может иметь `RELEASE_GROUP_CREDIT` даже без изданий. `RELEASE_CREDIT` означает прямой кредит конкретного издания, а `RECORDING_CREDIT` — присутствие в издании записи с прямым кредитом артиста. Доступность в коллекции изданий и на маршруте tracks определяется любым из трёх оснований. RELEASE_GROUP_CREDIT открывает издания группы и их полные сохранённые аудиотрек-листы. Коллекция возвращает один элемент на локальный ID и все применимые associationTypes без повторов. Коллекция recordings формируется по прямым кредитам Recording. Назначение кредита одному изданию или записи не меняет кредиты остальных сущностей. `firstReleaseYear` — подтверждённый год первого выпуска группы (целое 1–9999) или `null`, если он неизвестен. Год отдельного издания возвращается в `releaseYear`. У группы изданий `kind` принимает `ALBUM`, `EP`, `SINGLE`, `OTHER` или `null`.
 

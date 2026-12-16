@@ -1,3 +1,4 @@
+import { runPhotos } from '../src/importer/photos/import.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -290,6 +291,115 @@ describe('Public artist details (e2e)', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it('imports photos once and serves attribution for the selected image only', async () => {
+    const db = app!.get(PrismaService);
+    const name = 'photo' + randomUUID().replaceAll('-', '');
+    const observedAt = new Date();
+    const a = await db.artist.create({
+      data: { name, nameKey: name, sourceCode: data.sourceCode, observedAt },
+    });
+    const mbid = randomUUID(),
+      qid = 'Q9' + a.id;
+    await db.dataSource.createMany({
+      data: [{ code: 'musicbrainz', name: 'MusicBrainz' }],
+      skipDuplicates: true,
+    });
+    await db.artistExternalId.create({
+      data: {
+        artistId: a.id,
+        sourceCode: 'musicbrainz',
+        namespace: 'artist_mbid',
+        externalId: mbid,
+        method: 'NATIVE_ID',
+        observedAt,
+        confirmedAt: observedAt,
+        evidenceRef: 'fixture',
+      },
+    });
+    const image = {
+      author: 'A',
+      licenseName: 'CC BY 4.0',
+      filePageUrl: 'https://commons.wikimedia.org/wiki/File:A.jpg',
+      attributionText: 'A · CC BY 4.0',
+    };
+    const uri = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/A.jpg';
+    const rightsRef = 'https://creativecommons.org/licenses/by/4.0/';
+    const api = {
+      requests: { commons: 0, sparql: 0, retries: 0 },
+      lookup: async () => [{ mbid, qid }],
+      entities: async () =>
+        new Map([
+          [
+            qid,
+            { mbids: [mbid], images: [{ name: 'A.jpg', preferred: false }] },
+          ],
+        ]),
+      photos: async () =>
+        new Map([
+          [
+            'A.jpg',
+            { pixels: 1, data: { ...image, uri, rightsRef, label: 'A.jpg' } },
+          ],
+        ]),
+    };
+    const run = (apply: boolean, provider = api) =>
+      runPhotos(
+        process.env.DATABASE_URL!,
+        { scan: 0, limit: 1, countries: [], after: a.id - 1, apply },
+        provider,
+      );
+    const where = { artistId: a.id };
+    expect(
+      await run(true, {
+        ...api,
+        entities: async () =>
+          new Map([[qid, { mbids: [mbid, randomUUID()], images: [] }]]),
+      }),
+    ).toMatchObject({ images: 0, newQids: 0, skips: { p434_conflict: 1 } });
+    expect(await run(false)).toMatchObject({
+      images: 1,
+      newQids: 1,
+      errors: [],
+    });
+    expect(await db.artistResource.count({ where })).toBe(0);
+    expect(await db.artistExternalId.count({ where })).toBe(1);
+    expect(await run(true)).toMatchObject({
+      images: 1,
+      newQids: 1,
+      errors: [],
+    });
+    expect(await run(true)).toMatchObject({ images: 0, newQids: 0 });
+    expect(await db.artistResource.count({ where })).toBe(1);
+    expect(await db.artistExternalId.count({ where })).toBe(2);
+    await db.artistResource.create({
+      data: {
+        ...where,
+        kind: 'IMAGE',
+        sourceCode: 'wikimedia_commons',
+        uri: uri + 'z',
+        observedAt,
+        rightsRef,
+        ...image,
+        author: 'B',
+      },
+    });
+    const attribution = { ...image, licenseUrl: rightsRef };
+    const profile = await request(server)
+      .get('/api/artists/' + a.id)
+      .expect(200);
+    expect(profile.body.images).toMatchObject([
+      { uri, attribution },
+      { uri: uri + 'z', attribution: { author: 'B' } },
+    ]);
+    const list = await request(server)
+      .get('/api/artists')
+      .query({ q: name })
+      .expect(200);
+    expect(list.body.items).toMatchObject([
+      { imageUrl: uri, imageAttribution: attribution },
+    ]);
+  }, 30000);
 
   it('returns a complete card and keeps life and active years separate', async () => {
     const { body } = await request(server).get(url()).expect(200);
