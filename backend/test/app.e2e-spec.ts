@@ -4,7 +4,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { vi } from 'vitest';
-import { AnalyticsService } from '../src/analytics/analytics.module.js';
+import { AnalyticsService } from '../src/analytics/analytics.service.js';
 import { nameKey } from '../src/common/name-key.js';
 import { configureHttp, httpOptions } from '../src/http.config.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -67,6 +67,244 @@ describe('HTTP and authentication (e2e)', () => {
     let unclassified: number;
     let emptyArtist: number;
     let directArea: number;
+
+    it('serves analytics publicly and shows the same filtered territorial counts as the map', async () => {
+      const filter = {
+        kind: 'city',
+        parentKind: 'country',
+        parentId: countryCode,
+        genreIds: [rock, jazz],
+        artistKinds: 'GROUP',
+      };
+      const [rank, map, docs] = await Promise.all([
+        request(server)
+          .get('/api/analytics/rankings')
+          .query({ ...filter, limit: 1 })
+          .expect(200),
+        request(server).get('/api/map/artist-counts').query(filter).expect(200),
+        request(server).get('/api/docs-json').expect(200),
+      ]);
+      expect(rank.body).toEqual({
+        kind: 'city',
+        metric: 'artists',
+        hasMore: true,
+        items: [
+          {
+            area: { id: cityId, name: 'Test city' },
+            artistCount: 1,
+            genres: null,
+          },
+        ],
+      });
+      expect(map.body.items).toContainEqual({
+        kind: 'city',
+        id: cityId,
+        count: 1,
+      });
+      expect(map.body.items).toContainEqual({
+        kind: 'city',
+        id: emptyId,
+        count: null,
+      });
+      expect(docs.body.paths).toMatchObject({
+        '/api/analytics/overview': {
+          get: { responses: { '200': expect.any(Object) } },
+        },
+        '/api/analytics/rankings': {
+          get: { responses: { '200': expect.any(Object) } },
+        },
+        '/api/analytics/compare': {
+          get: { responses: { '200': expect.any(Object) } },
+        },
+      });
+    });
+
+    it('ranks observed genre diversity with coverage and uses the regional hierarchy', async () => {
+      const ranked = await request(server)
+        .get('/api/analytics/rankings')
+        .query({
+          kind: 'city',
+          parentKind: 'region',
+          parentId: regionId,
+          metric: 'genres',
+        })
+        .expect(200);
+      expect(ranked.body).toEqual({
+        kind: 'city',
+        metric: 'genres',
+        hasMore: false,
+        items: [
+          {
+            area: { id: cityId, name: 'Test city' },
+            artistCount: 2,
+            genres: {
+              taggedArtistCount: 2,
+              coverageRatio: 1,
+              distinctGenreCount: 2,
+            },
+          },
+        ],
+      });
+    });
+
+    it('compares in request order and aligns observed and unavailable genre counts', async () => {
+      const comparison = await request(server)
+        .get('/api/analytics/compare')
+        .query({
+          kind: 'city',
+          ids: [directId, emptyId, cityId],
+        })
+        .expect(200);
+      expect(comparison.body.genreAxis).toEqual([
+        { id: jazz, name: 'Jazz' },
+        { id: rock, name: 'Rock' },
+      ]);
+      expect(
+        comparison.body.items.map(
+          (item: { area: { id: string } }) => item.area.id,
+        ),
+      ).toEqual([directId, emptyId, cityId]);
+      expect(comparison.body.items[0]).toMatchObject({
+        artistCount: 2,
+        artistTypes: { group: 1, person: 0, unknown: 1 },
+        artistTypeShares: { group: 0.5, person: 0, unknown: 0.5 },
+        genreSeries: [
+          { artistCount: 1, artistShare: 0.5 },
+          { artistCount: 2, artistShare: 1 },
+        ],
+      });
+      expect(comparison.body.items[1]).toMatchObject({
+        artistCount: null,
+        artistTypes: null,
+        artistTypeShares: null,
+        genres: null,
+        genreSeries: [
+          { artistCount: null, artistShare: null },
+          { artistCount: null, artistShare: null },
+        ],
+      });
+      const passport = await request(server)
+        .get(`/api/geography/areas/city/${cityId}/passport`)
+        .expect(200);
+      expect(comparison.body.items[2]).toMatchObject({
+        artistCount: passport.body.artistCount,
+        artistTypes: passport.body.artistTypes,
+        genres: {
+          distinctGenreCount: passport.body.genres.distinctGenreCount,
+          taggedArtistCount: passport.body.genres.taggedArtistCount,
+          coverageRatio: passport.body.genres.coverageRatio,
+          items: passport.body.genres.items,
+        },
+      });
+    });
+
+    it('counts unique artists globally even when a confirmed link adds a second country', async () => {
+      if (!prisma) throw new Error('Expected the app database');
+      const overview = () =>
+        request(server).get('/api/analytics/overview').expect(200);
+      const before = (await overview()).body;
+      const base = { sourceCode, observedAt: new Date() };
+      const area = await prisma.geoArea.create({
+        data: {
+          ...base,
+          kind: 'COUNTRY',
+          mapId: `${sourceCode}-second`,
+          name: 'Second country',
+        },
+      });
+      const link = {
+        artistId: solo,
+        sourceCode,
+        evidenceKey: 'analytics-second-country',
+      };
+      try {
+        await prisma.artistGeo.create({
+          data: {
+            ...base,
+            ...link,
+            areaId: area.id,
+            kind: 'BASED_IN',
+            evidenceRef: 'test',
+          },
+        });
+        const after = (await overview()).body;
+        expect(after).toEqual({
+          ...before,
+          geography: {
+            ...before.geography,
+            countries: before.geography.countries + 1,
+          },
+        });
+        expect(after.artistCount).toBe(await prisma.artist.count());
+        expect(
+          after.geography.withConfirmedGeography +
+            after.geography.withoutConfirmedGeography,
+        ).toBe(after.artistCount);
+        const compared = await request(server)
+          .get('/api/analytics/compare')
+          .query({
+            kind: 'country',
+            ids: [countryCode, area.mapId],
+          })
+          .expect(200);
+        expect(compared.body.items[0]).toMatchObject({
+          artistCount: 3,
+          genres: {
+            distinctGenreCount: 2,
+            taggedArtistCount: 3,
+            coverageRatio: 1,
+          },
+        });
+        expect(compared.body.items[1]).toMatchObject({
+          artistCount: 1,
+          genres: { distinctGenreCount: 1, taggedArtistCount: 1 },
+          genreSeries: [
+            { artistCount: 1, artistShare: 1 },
+            { artistCount: 0, artistShare: 0 },
+          ],
+        });
+      } finally {
+        await prisma.artistGeo.deleteMany({ where: link });
+        await prisma.geoArea.delete({ where: { id: area.id } });
+      }
+    });
+
+    it('rejects invalid analytics filters, mismatched levels and comparison bounds', async () => {
+      const invalid = [
+        ['rankings', { kind: 'city', parentId: countryCode }, 400],
+        [
+          'rankings',
+          { kind: 'country', parentKind: 'country', parentId: countryCode },
+          400,
+        ],
+        [
+          'rankings',
+          { kind: 'city', parentKind: 'country', parentId: 'missing' },
+          404,
+        ],
+        ['rankings', { kind: 'city', genreIds: 'missing' }, 400],
+        ['rankings', { kind: 'city', artistKinds: 'CHOIR' }, 400],
+        ['rankings', { kind: 'city', metric: 'popularity' }, 400],
+        ['rankings', { kind: 'city', limit: 51 }, 400],
+        ['compare', { kind: 'city', ids: cityId }, 400],
+        ['compare', { kind: 'city', ids: [cityId, cityId] }, 400],
+        ['compare', { kind: 'city', ids: [cityId, ' '] }, 400],
+        ['compare', { kind: 'city', ids: [cityId, countryCode] }, 404],
+        [
+          'compare',
+          {
+            kind: 'city',
+            ids: Array.from({ length: 6 }, (_, index) => String(index)),
+          },
+          400,
+        ],
+      ] as const;
+      for (const [path, query, status] of invalid)
+        await request(server)
+          .get(`/api/analytics/${path}`)
+          .query(query)
+          .expect(status);
+    });
 
     beforeAll(async () => {
       prisma = app?.get(PrismaService);
@@ -600,6 +838,7 @@ describe('HTTP and authentication (e2e)', () => {
         .get(`${base}/country/${countryCode}/passport`)
         .expect(200);
       expect(country.body.genres).toEqual({
+        distinctGenreCount: 2,
         taggedArtistCount: 3,
         coverageRatio: 1,
         items: [
@@ -931,11 +1170,28 @@ describe('HTTP and authentication (e2e)', () => {
         artistCount: 1,
         artistTypes: { group: 0, person: 0, unknown: 1 },
         genres: {
+          distinctGenreCount: 0,
           taggedArtistCount: 0,
           coverageRatio: 0,
           items: [],
           hasMore: false,
         },
+      });
+      const compared = await request(server)
+        .get('/api/analytics/compare')
+        .query({ kind: 'city', ids: [cityId, emptyId] })
+        .expect(200);
+      expect(compared.body.items[1]).toMatchObject({
+        artistCount: 1,
+        genres: {
+          distinctGenreCount: 0,
+          taggedArtistCount: 0,
+          coverageRatio: 0,
+        },
+        genreSeries: [
+          { artistCount: 0, artistShare: 0 },
+          { artistCount: 0, artistShare: 0 },
+        ],
       });
 
       const metric = { sourceCode, platform: 'test', metricCode: 'limits' };
@@ -976,10 +1232,10 @@ describe('HTTP and authentication (e2e)', () => {
           })),
         });
         await tx.artistGenre.createMany({
-          data: genres.map(({ name }) => ({
+          data: [...genres.map(({ name }) => name), 'jazz'].map((termKey) => ({
             ...base,
             artistId: emptyArtist,
-            termKey: name,
+            termKey,
           })),
         });
       });
@@ -987,7 +1243,12 @@ describe('HTTP and authentication (e2e)', () => {
       const bounded = await request(server).get(url).query(metric).expect(200);
       expect(bounded.body).toMatchObject({
         artistCount: 12,
-        genres: { taggedArtistCount: 1, coverageRatio: 1 / 12, hasMore: true },
+        genres: {
+          distinctGenreCount: 22,
+          taggedArtistCount: 1,
+          coverageRatio: 1 / 12,
+          hasMore: true,
+        },
       });
       expect(bounded.body.genres.items).toHaveLength(20);
       expect(bounded.body.genres.items[19]).toMatchObject({
@@ -1011,6 +1272,23 @@ describe('HTTP and authentication (e2e)', () => {
         '1',
       ]);
       expect(ranked[0].measuredAt).toBe(observedAt.toISOString());
+      const top = await request(server)
+        .get('/api/analytics/compare')
+        .query({ kind: 'city', ids: [cityId, emptyId] })
+        .expect(200);
+      expect(top.body.items[1].genres.items).toHaveLength(5);
+      expect(top.body.genreAxis).toHaveLength(7);
+      const jazzIndex = top.body.genreAxis.findIndex(
+        ({ id }: { id: string }) => id === jazz,
+      );
+      expect(top.body.items[1].genreSeries[jazzIndex]).toEqual({
+        artistCount: 1,
+        artistShare: 1 / 12,
+      });
+      const overview = await request(server)
+        .get('/api/analytics/overview')
+        .expect(200);
+      expect(overview.body.genres.items).toHaveLength(20);
     });
   });
 

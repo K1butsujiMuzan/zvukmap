@@ -71,7 +71,7 @@ export class PassportChildrenQuery extends PickType(CountsQuery, ['genreIds']) {
   limit?: string;
 }
 
-class PassportArtistTypes {
+export class PassportArtistTypes {
   @ApiProperty({ minimum: 0 })
   group!: number;
 
@@ -82,7 +82,7 @@ class PassportArtistTypes {
   unknown!: number;
 }
 
-class PassportGenre {
+export class PassportGenre {
   @ApiProperty()
   id!: string;
 
@@ -94,6 +94,9 @@ class PassportGenre {
 }
 
 class PassportGenres {
+  @ApiProperty({ minimum: 0 })
+  distinctGenreCount!: number;
+
   @ApiProperty({ minimum: 0 })
   taggedArtistCount!: number;
 

@@ -7,17 +7,21 @@ export const mapLinkKinds = [
   'BASED_IN',
 ];
 
-interface TerritoryArtistFilters {
+export interface TerritoryArtistFilters {
   artistKinds?: readonly string[];
   genreIds?: readonly string[];
   linkKinds?: readonly string[];
 }
 
 export function territoryMembers(targetIds: readonly number[]): Prisma.Sql {
+  return membersFromTargets(
+    Prisma.sql`SELECT id, kind FROM geo_area WHERE id = ANY(${targetIds}::integer[])`,
+  );
+}
+
+function membersFromTargets(targets: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`
-    WITH targets AS MATERIALIZED (
-      SELECT id, kind FROM geo_area WHERE id = ANY(${targetIds}::integer[])
-    )
+    WITH targets AS MATERIALIZED (${targets})
       SELECT id AS area_id, id AS member_id FROM targets
       UNION ALL
       SELECT t.id, child.id FROM targets t JOIN geo_area child ON child.country_id = t.id
@@ -47,10 +51,35 @@ export function artistMatchesGenres(
 export function territoryArtistPairs(
   targetIds: readonly number[],
   filters: TerritoryArtistFilters = {},
+  options?: { orderByArtist: true },
+): Prisma.Sql {
+  return artistPairsFromMembers(
+    territoryMembers(targetIds),
+    filters,
+    options?.orderByArtist,
+  );
+}
+
+export function artistPairsFromTargets(
+  targets: Prisma.Sql,
+  filters: TerritoryArtistFilters,
+  orderByArtist = false,
+): Prisma.Sql {
+  return artistPairsFromMembers(
+    membersFromTargets(targets),
+    filters,
+    orderByArtist,
+  );
+}
+
+function artistPairsFromMembers(
+  members: Prisma.Sql,
+  filters: TerritoryArtistFilters,
+  orderByArtist = false,
 ): Prisma.Sql {
   const kinds = filters.linkKinds ?? mapLinkKinds;
   return Prisma.sql`
-    WITH territory_members AS (${territoryMembers(targetIds)})
+    WITH territory_members AS (${members})
     SELECT DISTINCT m.area_id, ag.artist_id
     FROM territory_members m
     JOIN artist_geo ag ON ag.area_id = m.member_id AND ag.kind = ANY(${kinds}::text[])
@@ -60,6 +89,7 @@ export function territoryArtistPairs(
         ? Prisma.sql`WHERE ${artistMatchesGenres(Prisma.sql`ag.artist_id`, filters.genreIds)}`
         : Prisma.empty
     }
+    ${orderByArtist ? Prisma.sql`ORDER BY ag.artist_id, m.area_id` : Prisma.empty}
   `;
 }
 

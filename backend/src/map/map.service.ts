@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AnalyticsService } from '../analytics/analytics.module.js';
+import { AnalyticsService } from '../analytics/analytics.service.js';
 import {
   passportChildRanks,
   passportGenreLimit,
@@ -99,18 +99,6 @@ export class MapService {
     return area.id;
   }
 
-  private async validateGenres(
-    genreIds: string[],
-    db: Prisma.TransactionClient = this.prisma,
-  ) {
-    if (!genreIds.length) return;
-    const knownGenres = await db.genre.count({
-      where: { code: { in: genreIds } },
-    });
-    if (knownGenres !== genreIds.length)
-      throw new BadRequestException('Unknown genre ID');
-  }
-
   private async areaPage(
     query: PageQuery,
     where: Prisma.GeoAreaWhereInput,
@@ -201,6 +189,7 @@ export class MapService {
             artistCount === null
               ? null
               : {
+                  distinctGenreCount: Number(summary.distinctGenreCount),
                   taggedArtistCount,
                   coverageRatio: taggedArtistCount / artistCount,
                   items: summary.genres.slice(0, passportGenreLimit),
@@ -225,7 +214,7 @@ export class MapService {
     return this.prisma.$transaction(
       async (tx) => {
         const areaId = await this.areaId(kind, id, tx);
-        await this.validateGenres(genreIds, tx);
+        await this.analytics.validateGenres(genreIds, tx);
         const empty = { childrenCount: 0, items: [], hasMore: false };
         if (kind === 'city') return empty;
 
@@ -296,7 +285,7 @@ export class MapService {
         );
       }
     }
-    await this.validateGenres(genreIds);
+    await this.analytics.validateGenres(genreIds);
 
     const rows = await this.prisma.geoArea.findMany({
       where,

@@ -19,6 +19,7 @@ interface PassportSummaryRow {
   personCount: bigint;
   unknownCount: bigint;
   taggedArtistCount: bigint;
+  distinctGenreCount: bigint;
   genres: { id: string; name: string; artistCount: number }[];
 }
 
@@ -74,6 +75,7 @@ export function passportStats(
       LIMIT ${passportGenreLimit + 1}
     )
     SELECT artist_stats.*, totals.artist_count AS "taggedArtistCount",
+      (SELECT count(*) FROM genre_stats WHERE genre_id IS NOT NULL) AS "distinctGenreCount",
       COALESCE((
         SELECT jsonb_agg(
           jsonb_build_object('id', code, 'name', name, 'artistCount', artist_count)
