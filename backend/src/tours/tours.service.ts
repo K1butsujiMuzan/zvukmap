@@ -114,7 +114,12 @@ export class ToursService {
       const cards = await partnerCards(tx, items);
       const total =
         query.includeTotal === 'true'
-          ? await countPresence(tx, partnerCount(city.id, filters), resources)
+          ? await countPresence(
+              tx,
+              partnerCount(city.id, filters),
+              resources,
+              true,
+            )
           : undefined;
       return {
         items: cards,

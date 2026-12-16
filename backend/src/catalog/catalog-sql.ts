@@ -71,7 +71,7 @@ export function catalogFiltersSql(filters: CatalogFilters): Prisma.Sql {
       hasRecordings === undefined
         ? Prisma.empty
         : Prisma.sql`
-      AND EXISTS (SELECT 1 FROM recording_artist credit WHERE credit.artist_id = a.id) = ${hasRecordings}
+      AND ${hasRecordings ? Prisma.empty : Prisma.sql`NOT`} EXISTS (SELECT 1 FROM recording_artist credit WHERE credit.artist_id = a.id)
     `
     }
   `;
@@ -205,13 +205,20 @@ export function catalogCount(
   const candidates = bySearch
     ? Prisma.sql`FROM (${artistSearchMatches(search)}) matches JOIN artist a USING (id)`
     : Prisma.sql`FROM artist a`;
-  return presenceCount(
-    Prisma.sql`
-    ${candidates} WHERE TRUE
+  const where = Prisma.sql`WHERE TRUE
       ${catalogFiltersSql(bySearch ? { ...filters, search: undefined } : filters)}
       ${minimumPopularitySql(metric, minimum)}
-  `,
+  `;
+  const global =
+    !area &&
+    search === undefined &&
+    !filters.genreIds.length &&
+    !filters.artistKinds.length &&
+    minimum === undefined;
+  return presenceCount(
+    Prisma.sql`${candidates} ${where}`,
     filters.resources,
+    global ? where : undefined,
   );
 }
 

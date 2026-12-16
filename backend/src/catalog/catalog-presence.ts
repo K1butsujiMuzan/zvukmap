@@ -24,15 +24,22 @@ const ordinaryHttps = `^[Hh][Tt][Tt][Pp][Ss]://(${domainLabel}\\.)*[A-Za-z][A-Za
 const ordinaryMailto =
   '^[Mm][Aa][Ii][Ll][Tt][Oo]:[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$';
 
+function resourceState(kind: ResourceKind) {
+  const mailto =
+    kind === 'CONTACT'
+      ? Prisma.sql`OR r.uri COLLATE "C" ~ ${ordinaryMailto}`
+      : Prisma.empty;
+  return Prisma.sql`CASE max(CASE WHEN r.uri COLLATE "C" ~ ${ordinaryHttps}
+    ${mailto} THEN 2 ELSE 1 END)
+    WHEN 2 THEN TRUE WHEN 1 THEN NULL ELSE FALSE END`;
+}
+
 export function resourceFiltersSql(filters: ResourceFilters): Prisma.Sql {
   if (!filters.length) return Prisma.sql`TRUE`;
   return Prisma.join(
     filters.map(
       ([kind, present]) => Prisma.sql`(
-      SELECT CASE max(CASE WHEN r.uri COLLATE "C" ~ ${ordinaryHttps}
-           OR (r.kind = 'CONTACT' AND r.uri COLLATE "C" ~ ${ordinaryMailto})
-           THEN 2 ELSE 1 END)
-        WHEN 2 THEN TRUE WHEN 1 THEN NULL ELSE FALSE END
+      SELECT ${resourceState(kind)}
       FROM artist_resource r
       WHERE r.artist_id = a.id AND r.kind = ${kind}
     ) = ${present}`,
@@ -122,13 +129,36 @@ export async function readPresencePage<T extends PresenceCandidate>(
 export function presenceCount(
   from: Prisma.Sql,
   filters: ResourceFilters,
+  globalWhere?: Prisma.Sql,
 ): Prisma.Sql {
   if (!filters.length)
     return Prisma.sql`SELECT count(*)::integer AS total ${from}`;
+  // A positive global filter can start from resources (FK to artist).
+  // Keep the indexed candidate set for local or otherwise selective queries.
+  const required = filters.find(([, present]) => present);
+  const candidates =
+    globalWhere && required
+      ? Prisma.sql`SELECT a.id, a.present AND (${resourceFiltersSql(filters.filter(([kind]) => kind !== required[0]))}) AS matched
+        FROM (SELECT r.artist_id AS id, ${resourceState(required[0])} AS present
+              FROM artist_resource r WHERE r.kind = ${required[0]}
+              GROUP BY r.artist_id) a ${globalWhere}`
+      : Prisma.sql`SELECT a.id, (${resourceFiltersSql(filters)}) AS matched ${from}`;
+  // OFFSET 0 prevents flattening and duplicate SubPlans. Collapse definite
+  // answers into one row, retaining IDs only for undecided artists.
   return Prisma.sql`
-    SELECT count(*) FILTER (WHERE matched)::integer AS total,
-      array_agg(id) FILTER (WHERE matched IS NULL) AS uncertain
-    FROM (SELECT a.id, (${resourceFiltersSql(filters)}) AS matched ${from}) candidates
+    SELECT counts.total, counts.id, links.kind, links.uri
+    FROM (
+      SELECT count(*) FILTER (WHERE matched)::integer AS total,
+        CASE WHEN matched IS NULL THEN id END AS id
+      FROM (${candidates} OFFSET 0) evaluated
+      GROUP BY 2
+      OFFSET 0
+    ) counts
+    LEFT JOIN LATERAL (
+      SELECT DISTINCT kind, uri FROM artist_resource
+      WHERE artist_id = counts.id AND kind = ANY(${filters.map(([kind]) => kind)}::text[])
+    ) links ON TRUE
+    ORDER BY counts.id
   `;
 }
 
@@ -136,27 +166,64 @@ export async function countPresence(
   tx: Prisma.TransactionClient,
   sql: Prisma.Sql,
   filters: ResourceFilters,
+  city = false,
 ): Promise<number> {
-  const [{ total, uncertain }] = await tx.$queryRaw<
-    {
-      total: number;
-      uncertain?: number[] | null;
-    }[]
-  >(sql);
-  let count = total;
-  const batchSize = 256;
-  for (
-    let offset = 0;
-    uncertain && offset < uncertain.length;
-    offset += batchSize
-  ) {
-    count += (
-      await matchingArtistIds(
-        tx,
-        uncertain.slice(offset, offset + batchSize),
-        filters,
-      )
-    ).size;
+  if (!filters.length) {
+    const [row] = await tx.$queryRaw<{ total: number }[]>(sql);
+    return row.total;
   }
+  type Row = {
+    total: number;
+    id: number | null;
+    kind: ResourceKind | null;
+    uri: string | null;
+  };
+  let count = 0;
+  let current: number | null = null;
+  const published = new Set<ResourceKind>();
+  const finishArtist = () => {
+    if (
+      current !== null &&
+      filters.every(([kind, present]) => published.has(kind) === present)
+    )
+      count++;
+    published.clear();
+  };
+  const batchSize = 512;
+  const consume = (rows: Row[]) => {
+    for (const { id, total, kind, uri } of rows) {
+      count += total;
+      if (current !== id) {
+        finishArtist();
+        current = id;
+      }
+      if (kind && uri && !published.has(kind) && isPublicArtistLink(uri, kind))
+        published.add(kind);
+    }
+  };
+  // Avoid three round trips for small cities. An oversized result falls
+  // back to the streaming plan in the same snapshot, without partial counts.
+  if (city) {
+    const rows = await tx.$queryRaw<Row[]>(
+      Prisma.sql`${sql} LIMIT ${batchSize + 1}`,
+    );
+    if (rows.length <= batchSize) {
+      consume(rows);
+      finishArtist();
+      return count;
+    }
+  }
+  await tx.$executeRaw(
+    Prisma.sql`DECLARE presence_links NO SCROLL CURSOR FOR ${sql}`,
+  );
+  for (;;) {
+    const rows = await tx.$queryRaw<Row[]>(
+      Prisma.sql`FETCH FORWARD ${Prisma.raw(String(batchSize))} FROM presence_links`,
+    );
+    consume(rows);
+    if (rows.length < batchSize) break;
+  }
+  finishArtist();
+  await tx.$executeRaw`CLOSE presence_links`;
   return count;
 }

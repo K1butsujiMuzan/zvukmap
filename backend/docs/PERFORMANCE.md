@@ -158,3 +158,25 @@ curl -fsS -o /dev/null -w 'overview %{http_code} %{time_total}s\n' "$BASE/analyt
 curl -fsSG -o /dev/null -w 'overview scoped %{http_code} %{time_total}s\n' "$BASE/analytics/overview" --data-urlencode areaKind=country --data-urlencode "areaId=$COUNTRY_A" --data-urlencode artistKinds=GROUP --data-urlencode "summaryGenreIds=$GENRE_ID" --data-urlencode includeGenreGeography=true
 curl -fsSG -o /dev/null -w 'compare filtered %{http_code} %{time_total}s\n' "$BASE/analytics/compare" --data-urlencode kind=country --data-urlencode "ids=$COUNTRY_A" --data-urlencode "ids=$COUNTRY_B" --data-urlencode "genreIds=$GENRE_ID" --data-urlencode artistKinds=GROUP
 ```
+
+## TASK-032. Точный итог каталога и партнёров
+
+При проверке TASK-028 глобальный запрос с записями, музыкальными ссылками и итогом завершился P2028. В плане оператора на PostgreSQL 17 два одинаковых подзапроса по ресурсам. Стоимость исходного плана 22 527 445,47, диагностической группировки 340 858,50. Это оценки планировщика, а не время выполнения итоговой реализации.
+
+В `src/catalog/catalog-presence.ts` глобальный подсчёт без ограничений по имени, территории, жанру, типу и порогу популярности начинает с группировки по исполнителю для первого обязательного ресурса. Остальные условия сохраняются. При отрицательных флагах без положительных важны и исполнители без ресурсов. Для них, как и для локальных выборок, сохраняется исходная выборка кандидатов. Проверка записи использует EXISTS или NOT EXISTS.
+
+SQL вычисляет состояние один раз на кандидата в плане подсчёта и сворачивает определённые результаты в один итог. Для неопределённых поступают уникальные пары типа и URI по исполнителю в порядке ID. Серверный курсор читает по 512 строк в текущей транзакции REPEATABLE READ. Публичный курсор страницы не меняется. Город и партнёры сначала запрашивают до 513 строк одним запросом. При переполнении ограниченной выборки выполняется полный запрос через курсор в том же снимке, первый результат отбрасывается.
+
+Локальная PostgreSQL 17.12, пять парных замеров подсчёта против `c6c91a8`. В тестовой транзакции добавлены ссылки для 10 203 исполнителей и кредиты примерно для 80%, включая тестовые нестандартные и невалидные URL. После замеров транзакция отменена. Глобальный итог 7 543 в обеих версиях, медиана 232 → 97 мс. В малой городской выборке итог 4, медиана 4 → 5 мс. Это время вызова подсчёта через Prisma, без HTTP и карточек. На production новая реализация не проверена.
+
+### Проверка отдельной сборки
+
+В Bash задайте BASE с префиксом /api для отдельного экземпляра и CITY с существующим map ID города. Выполняйте последовательно, сравните HTTP 200, totalCount, идентификаторы и курсор на неизменном наборе данных. Повторите замеры при сопоставимой нагрузке. Ориентиры для запросов с итогом составляют до 2–3 с глобально и до 1 с по RUS. Контролируйте отсутствие P2028 и деградации базового запроса.
+
+```bash
+curl -fsS -o /dev/null -w 'base %{http_code} %{time_total}s\n' "$BASE/artists?limit=50"
+curl -fsS -o /dev/null -w 'page %{http_code} %{time_total}s\n' "$BASE/artists?limit=50&hasRecordings=true&hasMusicLinks=true"
+curl -fsS -w '%{stderr}global %{http_code} %{time_total}s\n' "$BASE/artists?limit=50&hasRecordings=true&hasMusicLinks=true&includeTotal=true" | jq '{totalCount,nextCursor,ids:[.items[].id]}'
+curl -fsS -w '%{stderr}RUS %{http_code} %{time_total}s\n' "$BASE/artists?countryCode=RUS&limit=50&hasRecordings=true&hasMusicLinks=true&includeTotal=true" | jq '{totalCount,nextCursor,ids:[.items[].id]}'
+curl -fsS -w '%{stderr}partners %{http_code} %{time_total}s\n' "$BASE/tours/cities/$CITY/partners?limit=10&hasContacts=true&includeTotal=true" | jq '{totalCount,nextCursor,ids:[.items[].id]}'
+```
