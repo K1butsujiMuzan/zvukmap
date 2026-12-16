@@ -3,7 +3,6 @@
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { SiteHeader } from '@/components/layouts/SiteHeader/SiteHeader'
 import type { ArtistFilters, MusicCatalog } from '@/shared/types/music-catalog'
 import { formatCount } from '@/utils/catalog-metrics'
 import { filterArtists } from '@/utils/filter-artists'
@@ -11,8 +10,6 @@ import { tourUrl } from '@/utils/tour-url'
 
 import { searchArtists } from '../Artists/catalog-search'
 import { countArtistsByCity } from '../MusicMap/data/catalog-geography'
-import { MapIcon } from '../MusicMap/MapIcon'
-import { SectionSidebar } from '../MusicMap/MapSidebar/MapSidebar'
 import {
   cityDistance,
   loadTourGeography,
@@ -20,6 +17,7 @@ import {
   type TourGeography,
 } from './tour-geography'
 import { TourFilters } from './TourFilters'
+import { TourFrame, TourPending } from './TourFrame'
 import { TourMap } from './TourMap'
 import { TourPartners } from './TourPartners'
 import { TourRoute } from './TourRoute'
@@ -154,78 +152,33 @@ export function TourBuilder({ catalog }: { catalog: MusicCatalog }) {
   }
 
   return (
-    <main
-      className={styles.planner}
-      data-map-only={mapOnly || undefined}
+    <TourFrame
+      mapOnly={mapOnly}
+      stageRef={stage}
+      stopCount={geography ? route.length : undefined}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && mapOnly) setMapOnly(false)
       }}
+      map={
+        geography && (
+          <TourMap
+            geography={geography}
+            route={route}
+            counts={mapCounts}
+            partners={showPartners}
+            maximumDistance={maximumDistance}
+            fitRequest={fitRequest}
+            mapOnly={mapOnly}
+            onToggleMapOnly={() => setMapOnly((current) => !current)}
+            onToggleCity={(city) =>
+              routeIds.has(city.id) ? removeCity(city.id) : addCity(city)
+            }
+          />
+        )
+      }
     >
-      {!mapOnly && <SiteHeader floating />}
-      <div ref={stage} className={styles.stage}>
-        {!mapOnly && (
-          <div className={styles.sidebar}>
-            <SectionSidebar current="tours" />
-          </div>
-        )}
-        <TourMap
-          geography={geography}
-          route={route}
-          counts={mapCounts}
-          partners={showPartners}
-          maximumDistance={maximumDistance}
-          fitRequest={fitRequest}
-          mapOnly={mapOnly}
-          onToggleMapOnly={() => setMapOnly((current) => !current)}
-          onToggleCity={(city) =>
-            routeIds.has(city.id) ? removeCity(city.id) : addCity(city)
-          }
-        />
-        {!mapOnly && (
-          <div className={styles.mapFooter}>
-            <details className={styles.legend}>
-              <summary>
-                <MapIcon name="info" />
-                Обозначения
-              </summary>
-              <ul>
-                <li>Точка · город</li>
-                <li>Номер · остановка маршрута</li>
-                <li>Линия · участок между городами</li>
-              </ul>
-            </details>
-            <span>Городов · {formatCount(route.length)}</span>
-          </div>
-        )}
-        {!geography && (
-          <div className={styles.mapStatus} role="status">
-            {failed ? (
-              <>
-                <p>Не удалось загрузить карту.</p>
-                <button
-                  className={styles.secondary}
-                  type="button"
-                  onClick={() => {
-                    setFailed(false)
-                    setAttempt((current) => current + 1)
-                  }}
-                >
-                  Повторить
-                </button>
-              </>
-            ) : (
-              'Загружаем карту…'
-            )}
-          </div>
-        )}
-      </div>
-
-      {!mapOnly && (
-        <aside className={styles.panel} aria-labelledby="tour-title">
-          <header className={styles.panelHeading}>
-            <MapIcon name="tours" />
-            <h1 id="tour-title">Гастрольный конструктор</h1>
-          </header>
+      {geography ? (
+        <>
           <div
             className={styles.tabs}
             role="group"
@@ -293,8 +246,19 @@ export function TourBuilder({ catalog }: { catalog: MusicCatalog }) {
               Каталог содержит демонстрационные данные
             </p>
           )}
-        </aside>
+        </>
+      ) : (
+        <TourPending
+          onRetry={
+            failed
+              ? () => {
+                  setFailed(false)
+                  setAttempt((current) => current + 1)
+                }
+              : undefined
+          }
+        />
       )}
-    </main>
+    </TourFrame>
   )
 }

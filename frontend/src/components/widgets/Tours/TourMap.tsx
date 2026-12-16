@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 
 import { formatCount } from '@/utils/catalog-metrics'
 
@@ -31,7 +31,7 @@ export function TourMap({
   onToggleMapOnly,
   onToggleCity,
 }: {
-  geography?: TourGeography
+  geography: TourGeography
   route: readonly TourCity[]
   counts: ReadonlyMap<string, number>
   partners: boolean
@@ -46,9 +46,8 @@ export function TourMap({
   const navigation = useMapNavigation(viewport)
   const { view, size } = navigation
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (
-      !geography ||
       !navigation.size.width ||
       lastFit.current === fitRequest ||
       (fitRequest &&
@@ -84,7 +83,7 @@ export function TourMap({
   const visibleRank = 1 + Math.floor(Math.log2(Math.max(1, zoomLevel)) * 2.6)
   const pins: { city: TourCity; order?: number; screen: MapPoint }[] = []
 
-  if (geography && size.width) {
+  if (size.width) {
     const candidates = [...geography.cities.values()]
       .filter(
         ({ id, rank }) =>
@@ -136,7 +135,7 @@ export function TourMap({
         tabIndex={0}
         onKeyDown={navigation.handleMapKey}
       >
-        {geography && size.width > 0 && (
+        {size.width > 0 && (
           <>
             <MapLayers
               world={geography.world}

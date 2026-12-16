@@ -3,15 +3,23 @@ import { Suspense } from 'react'
 import { getMusicCatalog } from '@/services/music-catalog/get-music-catalog'
 
 import { TourBuilder } from './TourBuilder'
+import { TourFrame, TourPending } from './TourFrame'
 
-export async function Tours() {
+async function TourData() {
   const catalog = await getMusicCatalog()
+  return <TourBuilder catalog={catalog} />
+}
 
+export function Tours() {
   return (
     <Suspense
-      fallback={<p role="status">Загружаем гастрольный конструктор…</p>}
+      fallback={
+        <TourFrame>
+          <TourPending />
+        </TourFrame>
+      }
     >
-      <TourBuilder catalog={catalog} />
+      <TourData />
     </Suspense>
   )
 }
