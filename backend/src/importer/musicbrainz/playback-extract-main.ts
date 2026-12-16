@@ -28,6 +28,9 @@ async function main() {
       global: { type: 'boolean' },
       timestamp: { type: 'string' },
       'hash-inputs': { type: 'boolean' },
+      'auto-links': { type: 'boolean' },
+      apply: { type: 'boolean' },
+      limit: { type: 'string' },
       approvals: { type: 'string' },
       'dry-run': { type: 'boolean' },
     },
@@ -40,6 +43,9 @@ async function main() {
   });
   const countries = values.countries?.split(',');
   if (
+    !!values['auto-links'] !== (values.limit !== undefined) ||
+    (values['auto-links'] && values.approvals !== undefined) ||
+    (values.apply && (!values['auto-links'] || values['dry-run'])) ||
     !connectionString ||
     !values.output ||
     !inputs.length ||
@@ -70,6 +76,14 @@ async function main() {
   try {
     return await extractPlayback(
       {
+        automatic:
+          values.limit !== undefined
+            ? {
+                connectionString,
+                limit: positiveInteger(values.limit),
+                apply: !!values.apply,
+              }
+            : undefined,
         inputs,
         output: values.output,
         batch,
@@ -92,7 +106,8 @@ async function main() {
 main()
   .then((report) => {
     console.log(JSON.stringify(report, null, 2));
-    if (report.unmatchedApprovals.length) process.exitCode = 2;
+    if (report.unmatchedApprovals.length || report.automatic?.totals.conflict)
+      process.exitCode = 2;
   })
   .catch((error: unknown) => {
     const message = error instanceof Error ? error.message : '';

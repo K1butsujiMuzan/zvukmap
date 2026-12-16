@@ -1,12 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '../generated/prisma/client.js';
 import {
   playbackManifestSchema,
-  processPlaybackManifest,
+  runPlaybackManifest,
 } from './playback-manifest.js';
-import { withWriter } from './session.js';
 
 async function main() {
   const { values } = parseArgs({
@@ -25,23 +22,7 @@ async function main() {
   const manifest = playbackManifestSchema.parse(
     JSON.parse(raw.replace(/^\uFEFF/u, '')),
   );
-  if (values.apply) {
-    return withWriter(connectionString, (write) =>
-      write((tx) => processPlaybackManifest(tx, manifest, true)),
-    );
-  }
-  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
-  try {
-    return await db.$transaction(
-      async (tx) => {
-        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-        return processPlaybackManifest(tx, manifest, false);
-      },
-      { isolationLevel: 'RepeatableRead', timeout: 60_000 },
-    );
-  } finally {
-    await db.$disconnect();
-  }
+  return runPlaybackManifest(connectionString, manifest, !!values.apply);
 }
 
 main()

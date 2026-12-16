@@ -4,7 +4,10 @@ import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { normalizePlayback } from '../../catalog/playback-policy.js';
-import { playbackManifestSchema } from '../playback-manifest.js';
+import {
+  playbackManifestSchema,
+  runPlaybackManifest,
+} from '../playback-manifest.js';
 import {
   archiveMetadata,
   identity,
@@ -37,6 +40,7 @@ type Options = {
   countries?: string[];
   timestamp?: string;
   hashInputs?: boolean;
+  automatic?: { connectionString: string; limit: number; apply: boolean };
   approvals?: Manifest;
   signal: AbortSignal;
 };
@@ -194,7 +198,15 @@ async function ingest(
                   claim.recordingMbid,
                   claim.namespace,
                   claim.id,
-                  JSON.stringify(claim),
+                  JSON.stringify({
+                    ...claim,
+                    origin: {
+                      ...claim.origin,
+                      timestamp,
+                      file: report.file,
+                      sha256: report.sha256,
+                    },
+                  }),
                 );
                 report.structuralClaims++;
               },
@@ -307,6 +319,9 @@ async function emitCandidates(
   const byCountry: Record<string, number> = {};
   const confirmedByPlatform: Record<string, number> = {};
   const confirmedByCountry: Record<string, number> = {};
+  const selectLink = work.prepare(
+    'INSERT INTO selected(seq, recording_id) VALUES (?,?)',
+  );
   let candidates = 0;
   let duplicates = 0;
   let after = 0;
@@ -337,7 +352,7 @@ async function emitCandidates(
         options.countries,
       );
       if (reason) rejectClaim(reason, claim);
-      return match && !reason ? [{ claim, match }] : [];
+      return match && !reason ? [{ claim, match, seq: row.seq }] : [];
     });
     const ids = new Map(
       pending.map(({ claim }) => [
@@ -355,7 +370,7 @@ async function emitCandidates(
     const output: string[] = [];
     const provenance: string[] = [];
     work.exec('BEGIN');
-    for (const { claim, match } of pending) {
+    for (const { claim, match, seq } of pending) {
       const key = identityKey(claim);
       const foreign = owners.get(key);
       if (foreign && (foreign.size !== 1 || !foreign.has(match.recordingId))) {
@@ -373,6 +388,8 @@ async function emitCandidates(
         }),
       );
       if (accept.run(claim.namespace, claim.id).changes) {
+        if (options.automatic && candidates < options.automatic.limit)
+          selectLink.run(seq, match.recordingId);
         candidates++;
         bucket(byPlatform, byCountry, claim, match.countries);
         output.push(
@@ -425,6 +442,84 @@ async function emitCandidates(
   };
 }
 
+async function publishDirect(
+  work: DatabaseSync,
+  options: NonNullable<Options['automatic']>,
+  { output, signal, batch }: Options,
+) {
+  const empty = () => ({
+    ready: 0,
+    published: 0,
+    unchanged: 0,
+    conflict: 0,
+    skipped: 0,
+    revoked: 0,
+  });
+  const report = {
+    mode: options.apply ? 'apply' : 'dry-run',
+    limit: options.limit,
+    selected: 0,
+    totals: empty(),
+    byPlatform: {} as Record<string, ReturnType<typeof empty>>,
+    reasons: {} as Record<string, number>,
+  };
+  const next = work.prepare(
+    'SELECT s.seq,s.recording_id AS recordingId,c.payload FROM selected s JOIN claim c ON c.seq=s.seq WHERE s.seq>? ORDER BY s.seq LIMIT ?',
+  );
+  await using log = await open(join(output, 'automatic.jsonl'), 'wx');
+  let cursor = 0;
+  for (;;) {
+    signal.throwIfAborted();
+    const rows = next.all(cursor, Math.min(batch, 100)) as {
+      seq: number;
+      recordingId: number;
+      payload: string;
+    }[];
+    if (!rows.length) break;
+    cursor = rows[rows.length - 1].seq;
+    const selected = rows.map(({ payload, recordingId }) => ({
+      claim: JSON.parse(payload) as Claim,
+      recordingId,
+    }));
+    const manifest = playbackManifestSchema.parse({
+      version: 1,
+      observedAt: new Date().toISOString(),
+      entries: selected.map(({ claim }) => ({
+        recordingMbid: claim.recordingMbid,
+        artistMbids: claim.artistMbids,
+        platform: claim.platform,
+        kind: 'EXTERNAL_LINK',
+        uri: claim.uri,
+        evidence: ['https://musicbrainz.org/recording/' + claim.recordingMbid],
+        note: 'MusicBrainz direct recording relation. Availability unchecked.',
+      })),
+    });
+    const result = await runPlaybackManifest(
+      options.connectionString,
+      manifest,
+      options.apply,
+      selected.map(({ claim, recordingId }) => ({
+        origin: claim.origin,
+        recordingId,
+      })),
+    );
+    const lines = result.entries.map((entry, index) => {
+      const { platform, outcome, reason } = entry;
+      const counts = (report.byPlatform[platform] ??= empty());
+      counts[outcome]++;
+      report.totals[outcome]++;
+      if (reason) increment(report.reasons, reason);
+      return JSON.stringify({
+        ...entry,
+        row: ++report.selected,
+        uri: selected[index].claim.uri,
+      });
+    });
+    await log.writeFile(lines.join('\n') + '\n');
+  }
+  return report;
+}
+
 export async function extractPlayback(options: Options, catalog: Catalog) {
   const started = performance.now();
   const { entries, isrcs } = approvalsByIdentity(options.approvals);
@@ -445,6 +540,7 @@ export async function extractPlayback(options: Options, catalog: Catalog) {
         seq INTEGER PRIMARY KEY, mbid TEXT NOT NULL, namespace TEXT NOT NULL,
         external_id TEXT NOT NULL, payload TEXT NOT NULL
       );
+      CREATE TABLE selected(seq INTEGER PRIMARY KEY, recording_id INTEGER NOT NULL);
       CREATE TABLE accepted(namespace TEXT, external_id TEXT, PRIMARY KEY(namespace, external_id)) WITHOUT ROWID;
     `);
     const rejections: Record<string, number> = {};
@@ -478,9 +574,13 @@ export async function extractPlayback(options: Options, catalog: Catalog) {
         flag: 'wx',
       });
     }
+    const automatic = options.automatic
+      ? await publishDirect(work, options.automatic, options)
+      : undefined;
     const linesRead = inputs.reduce((sum, input) => sum + input.lines, 0);
     const seconds = (performance.now() - started) / 1000;
     const report = {
+      automatic,
       rulesVersion,
       inputs,
       countries: options.countries ?? 'GLOBAL',

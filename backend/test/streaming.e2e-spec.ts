@@ -1,3 +1,8 @@
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { extractPlayback } from '../src/importer/musicbrainz/playback-extract.js';
+import { PlaybackCatalog } from '../src/importer/musicbrainz/playback-catalog.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -487,4 +492,129 @@ describe('territory recordings and local playback manifest (e2e)', () => {
         ),
       );
   });
+  it('publishes only direct links, preserving manual decisions across all three public views', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'auto-mb-'));
+    const path = join(root, 'recording.jsonl');
+    const recordingId = data.manifestSong.id;
+    const manual = 'https://soundcloud.com/manual/' + data.recordingMbid;
+    const revoked = playbackManifestSchema.parse({
+      version: 1,
+      observedAt: '2021-01-02T00:00:00Z',
+      entries: [
+        {
+          recordingMbid: data.recordingMbid,
+          artistMbids: [data.artistMbid],
+          platform: 'soundcloud',
+          kind: 'EXTERNAL_LINK',
+          uri: manual,
+          evidence: ['https://musicbrainz.org/doc/Recording'],
+          note: 'Manual revocation',
+          action: 'revoke',
+        },
+      ],
+    });
+    await withWriter(url, (write) =>
+      write((tx) => processPlaybackManifest(tx, revoked, true)),
+    );
+    const uri = 'https://soundcloud.com/auto/' + data.recordingMbid;
+    const fact = { sourceCode: data.mapId, observedAt: new Date() };
+    const release = await db.release.create({
+      data: { ...fact, title: 'Direct' },
+    });
+    await db.releaseArtist.create({
+      data: { ...fact, releaseId: release.id, artistId: data.local.id },
+    });
+    await db.releaseTrack.create({
+      data: {
+        ...fact,
+        recordingId,
+        releaseId: release.id,
+        mediumPosition: 1,
+        trackPosition: 1,
+      },
+    });
+    const run = async (apply: boolean) => {
+      const catalog = new PlaybackCatalog(url);
+      try {
+        return await extractPlayback(
+          {
+            inputs: [{ entity: 'recording', path }],
+            timestamp: '2022-01-01T00:00:00Z',
+            batch: 1,
+            maxLines: 1,
+            output: join(root, randomUUID()),
+            automatic: { connectionString: url, apply, limit: 2 },
+            signal: new AbortController().signal,
+          },
+          catalog,
+        );
+      } finally {
+        await catalog.close();
+      }
+    };
+    try {
+      await writeFile(
+        path,
+        JSON.stringify({
+          id: data.recordingMbid,
+          'artist-credit': [{ artist: { id: data.artistMbid } }],
+          relations: [
+            manual,
+            uri,
+            'https://soundcloud.com/extra/' + data.recordingMbid,
+          ].map((resource) => ({
+            'target-type': 'url',
+            direction: 'forward',
+            type: 'free streaming',
+            ended: false,
+            end: null,
+            url: { id: randomUUID(), resource },
+          })),
+        }) + '\n',
+      );
+      const existing = () =>
+        db.recordingPlayback.findMany({ where: { recordingId, uri: manual } });
+      const before = await existing();
+      expect(before).toHaveLength(1);
+      await expect(run(false)).resolves.toMatchObject({
+        candidates: 3,
+        automatic: { totals: { conflict: 1, ready: 1 } },
+      });
+      expect(
+        await db.recordingPlayback.count({ where: { recordingId, uri } }),
+      ).toBe(0);
+      await expect(run(true)).resolves.toMatchObject({
+        automatic: { totals: { published: 1, conflict: 1 } },
+      });
+      await expect(run(true)).resolves.toMatchObject({
+        automatic: { totals: { unchanged: 1, published: 0 } },
+      });
+      expect(await existing()).toEqual(before);
+      const artist = '/api/artists/' + data.local.id;
+      for (const endpoint of [
+        route('city'),
+        artist + '/recordings',
+        artist + '/releases/' + release.id + '/tracks',
+      ]) {
+        const { body } = await request(server()).get(endpoint).expect(200);
+        const song = expect.objectContaining({
+          id: String(recordingId),
+          playback: [
+            expect.objectContaining({
+              uri,
+              sourceCode: 'musicbrainz-playback',
+              kind: 'EXTERNAL_LINK',
+            }),
+          ],
+        });
+        expect(body.items).toContainEqual(
+          endpoint.endsWith('/tracks')
+            ? expect.objectContaining({ recording: song })
+            : song,
+        );
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }, 30000);
 });

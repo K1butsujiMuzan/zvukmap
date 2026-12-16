@@ -6,7 +6,11 @@ import {
 } from '../catalog/playback-policy.js';
 import type { Tx } from './session.js';
 
-const sourceCode = 'playback-manifest';
+import type { Claim } from './musicbrainz/playback-source.js';
+import { withWriter } from './session.js';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../generated/prisma/client.js';
+type DirectLink = { recordingId: number; origin: Claim['origin'] };
 const evidence = z
   .url({ protocol: /^https$/u })
   .max(2048)
@@ -85,6 +89,7 @@ async function applyEntry(
   option: Target,
   observedAt: Date,
   write: boolean,
+  direct?: DirectLink,
 ): Promise<{ outcome: Outcome; reason?: string; recordingId?: number }> {
   const match = await localRecording(tx, entry);
   if (match.reason)
@@ -93,6 +98,32 @@ async function applyEntry(
       reason: match.reason,
     };
   const { recordingId } = match;
+  const sourceCode = direct ? 'musicbrainz-playback' : 'playback-manifest';
+  if (direct) {
+    if (
+      entry.kind !== 'EXTERNAL_LINK' ||
+      entry.action !== 'publish' ||
+      recordingId !== direct.recordingId
+    )
+      return { outcome: 'conflict', reason: 'TARGET_CHANGED', recordingId };
+    const [credits] = await tx.$queryRaw<
+      { ids: (string | null)[] }[]
+    >`SELECT ARRAY(
+      SELECT DISTINCT a.external_id FROM recording_artist c LEFT JOIN artist_external_id a
+      ON a.artist_id=c.artist_id AND a.source_code='musicbrainz' AND a.namespace='artist_mbid'
+      WHERE c.recording_id=${recordingId} ORDER BY a.external_id LIMIT 17
+    ) AS ids`;
+    if (credits.ids.join() !== [...entry.artistMbids].sort().join())
+      return { outcome: 'conflict', reason: 'CREDIT_MISMATCH', recordingId };
+    const foreign = await tx.$queryRaw<
+      { recording_id: number }[]
+    >`SELECT owner.recording_id FROM data_source s CROSS JOIN LATERAL (
+      SELECT recording_id FROM recording_external_id WHERE source_code=s.code
+      AND namespace=${option.namespace} AND external_id=${option.id} LIMIT 1
+    ) owner WHERE owner.recording_id <> ${recordingId} LIMIT 1`;
+    if (foreign.length)
+      return { outcome: 'conflict', reason: 'EXTERNAL_ID_OWNED', recordingId };
+  }
   const identity = {
     sourceCode,
     namespace: option.namespace,
@@ -107,6 +138,17 @@ async function applyEntry(
 
   const key = { recordingId, platform: entry.platform, kind: entry.kind };
   const rows = await tx.recordingPlayback.findMany({ where: key });
+  if (direct) {
+    // Preserve manual decisions, including revocations and regional URL variants.
+    const same = rows.filter(
+      (row) =>
+        normalizePlayback(row.platform, row.kind, row.uri)?.id === option.id,
+    );
+    if (same.length)
+      return same.some((row) => !row.expiresAt || row.expiresAt > new Date())
+        ? { outcome: 'unchanged', recordingId }
+        : { outcome: 'conflict', reason: 'PREVIOUSLY_EXPIRED', recordingId };
+  }
   const equivalent = rows.filter(
     (row) =>
       normalizePlayback(row.platform, row.kind, row.uri)?.id === option.id &&
@@ -146,7 +188,10 @@ async function applyEntry(
 
   await tx.dataSource.upsert({
     where: { code: sourceCode },
-    create: { code: sourceCode, name: 'Playback manifest' },
+    create: {
+      code: sourceCode,
+      name: direct ? 'MusicBrainz direct recording URLs' : 'Playback manifest',
+    },
     update: {},
   });
   if (!existingId) {
@@ -154,8 +199,9 @@ async function applyEntry(
       data: {
         ...identity,
         recordingId,
-        method: 'REVIEWED',
+        method: direct ? 'EXPLICIT_LINK' : 'REVIEWED',
         evidenceRef: JSON.stringify({
+          origin: direct?.origin,
           links: entry.evidence,
           note: entry.note,
         }),
@@ -192,7 +238,10 @@ export async function processPlaybackManifest(
   tx: Tx,
   manifest: Manifest,
   write: boolean,
+  directLinks?: DirectLink[],
 ) {
+  if (directLinks && directLinks.length !== manifest.entries.length)
+    throw new Error('INVALID_PROVENANCE');
   const observedAt = new Date(manifest.observedAt);
   if (observedAt > new Date()) throw new Error('OBSERVATION_IN_FUTURE');
   const entries = manifest.entries.map((entry) => ({
@@ -237,7 +286,14 @@ export async function processPlaybackManifest(
     ) {
       result = { outcome: 'conflict', reason: 'DUPLICATE_MANIFEST_TARGET' };
     } else {
-      result = await applyEntry(tx, entry, option, observedAt, write);
+      result = await applyEntry(
+        tx,
+        entry,
+        option,
+        observedAt,
+        write,
+        directLinks?.[index],
+      );
     }
     totals[result.outcome]++;
     results.push({
@@ -248,4 +304,29 @@ export async function processPlaybackManifest(
     });
   }
   return { mode: write ? 'apply' : 'dry-run', totals, entries: results };
+}
+
+export async function runPlaybackManifest(
+  connectionString: string,
+  manifest: Manifest,
+  apply: boolean,
+  directLinks?: DirectLink[],
+) {
+  if (apply) {
+    return withWriter(connectionString, (write) =>
+      write((tx) => processPlaybackManifest(tx, manifest, true, directLinks)),
+    );
+  }
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  try {
+    return await db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        return processPlaybackManifest(tx, manifest, false, directLinks);
+      },
+      { isolationLevel: 'RepeatableRead', timeout: 60_000 },
+    );
+  } finally {
+    await db.$disconnect();
+  }
 }
