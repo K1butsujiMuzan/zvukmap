@@ -61,7 +61,7 @@ export const passportChildrenDefaultLimit = 20;
 
 export class PassportChildrenQuery extends PickType(CountsQuery, ['genreIds']) {
   @ApiPropertyOptional({
-    type: Number,
+    type: 'integer',
     minimum: 1,
     maximum: 50,
     default: passportChildrenDefaultLimit,

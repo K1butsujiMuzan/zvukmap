@@ -7,7 +7,12 @@ const playbackFilters = ['ANY', 'IN_APP'] as const;
 export type TerritoryPlaybackFilter = (typeof playbackFilters)[number];
 
 export class TerritoryRecordingsQuery {
-  @ApiPropertyOptional({ type: Number, minimum: 1, maximum: 50, default: 20 })
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 1,
+    maximum: 50,
+    default: 20,
+  })
   @ValidateIf((_, value: unknown) => value !== undefined)
   @Matches(/^(?:[1-9]|[1-4][0-9]|50)$/u)
   limit?: string;
@@ -20,7 +25,12 @@ export class TerritoryRecordingsQuery {
   @Matches(/^[1-9][0-9]{0,9}\.[A-Za-z0-9_-]{43}$/u)
   cursor?: string;
 
-  @ApiPropertyOptional({ enum: playbackFilters, default: 'ANY' })
+  @ApiPropertyOptional({
+    enum: playbackFilters,
+    default: 'ANY',
+    description:
+      'ANY requires at least one publishable playback option, including EXTERNAL_LINK. IN_APP requires EMBED or PREVIEW and can still return an external link alongside it.',
+  })
   @ValidateIf((_, value: unknown) => value !== undefined)
   @IsIn(playbackFilters)
   playback?: TerritoryPlaybackFilter;

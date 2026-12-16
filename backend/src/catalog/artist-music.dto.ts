@@ -1,18 +1,22 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Matches, ValidateIf } from 'class-validator';
-import { ArtistReference } from '../map/map.dto.js';
-
-const localId = /^[1-9][0-9]{0,9}$/u;
+import { ArtistReference, localId, localIdSchema } from '../map/map.dto.js';
 
 export class MusicPageQuery {
-  @ApiPropertyOptional({ type: Number, minimum: 1, maximum: 100, default: 50 })
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 1,
+    maximum: 100,
+    default: 50,
+  })
   @ValidateIf((_, value: unknown) => value !== undefined)
   @Matches(/^(?:[1-9][0-9]?|100)$/u)
   limit?: string;
 
   @ApiPropertyOptional({
     maxLength: 65,
-    description: 'Opaque continuation cursor.',
+    description:
+      'Opaque nextCursor for the same artist, collection and filters.',
   })
   @ValidateIf((_, value: unknown) => value !== undefined)
   @Matches(/^[1-9][0-9]{0,9}\.(?:(?:0|[1-9][0-9]{0,9})\.)?[A-Za-z0-9_-]{43}$/u)
@@ -20,14 +24,14 @@ export class MusicPageQuery {
 }
 
 export class ArtistReleasesQuery extends MusicPageQuery {
-  @ApiPropertyOptional({ example: '42' })
+  @ApiPropertyOptional({ ...localIdSchema, example: '42' })
   @ValidateIf((_, value: unknown) => value !== undefined)
   @Matches(localId)
   releaseGroupId?: string;
 }
 
 export class ArtistReleaseReference extends ArtistReference {
-  @ApiProperty({ example: '123' })
+  @ApiProperty(localIdSchema)
   @Matches(localId)
   releaseId!: string;
 }
@@ -43,7 +47,7 @@ const releaseGroupKinds = ['ALBUM', 'EP', 'SINGLE', 'OTHER'] as const;
 export type ReleaseGroupKind = (typeof releaseGroupKinds)[number];
 
 export class ArtistReleaseGroup {
-  @ApiProperty()
+  @ApiProperty(localIdSchema)
   id!: string;
 
   @ApiProperty()
@@ -52,7 +56,7 @@ export class ArtistReleaseGroup {
   @ApiProperty({ enum: releaseGroupKinds, nullable: true })
   kind!: ReleaseGroupKind | null;
 
-  @ApiProperty({ type: Number, nullable: true, minimum: 1, maximum: 9999 })
+  @ApiProperty({ type: 'integer', nullable: true, minimum: 1, maximum: 9999 })
   firstReleaseYear!: number | null;
 
   @ApiProperty({ enum: associationTypes, isArray: true })
@@ -60,7 +64,7 @@ export class ArtistReleaseGroup {
 }
 
 export class ArtistRelease {
-  @ApiProperty()
+  @ApiProperty(localIdSchema)
   id!: string;
 
   @ApiProperty()
@@ -69,7 +73,7 @@ export class ArtistRelease {
   @ApiProperty({ type: 'integer', nullable: true })
   releaseYear!: number | null;
 
-  @ApiProperty({ type: String, nullable: true })
+  @ApiProperty({ ...localIdSchema, nullable: true })
   releaseGroupId!: string | null;
 
   @ApiProperty({ enum: associationTypes, isArray: true })
@@ -83,7 +87,11 @@ export class Playback {
   @ApiProperty()
   platform!: string;
 
-  @ApiProperty({ enum: playbackKinds })
+  @ApiProperty({
+    enum: playbackKinds,
+    description:
+      'EMBED is an approved embedded player, PREVIEW is an approved audio preview, and EXTERNAL_LINK opens the provider. An empty playback array means no publishable option.',
+  })
   kind!: PlaybackKind;
 
   @ApiProperty({ format: 'uri' })
@@ -97,7 +105,7 @@ export class Playback {
 }
 
 export class ArtistRecording {
-  @ApiProperty()
+  @ApiProperty(localIdSchema)
   id!: string;
 
   @ApiProperty()

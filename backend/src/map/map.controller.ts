@@ -45,7 +45,11 @@ export class MapController {
   }
 
   @Get('geography/areas/:kind/:id/children')
-  @ApiOperation({ summary: 'List immediate children of a territory' })
+  @ApiOperation({
+    summary: 'List immediate children of a territory',
+    description:
+      'A country returns regions and cities without a region. A region returns its cities. A city has an empty list.',
+  })
   @ApiOkResponse({ type: AreasResponse })
   @ApiNotFoundResponse({ description: 'Territory not found' })
   children(@Param() area: AreaReference, @Query() query: PageQuery) {
@@ -53,7 +57,11 @@ export class MapController {
   }
 
   @Get('geography/areas/:kind/:id/passport')
-  @ApiOperation({ summary: 'Get the music passport of a territory' })
+  @ApiOperation({
+    summary: 'Get the music passport of a territory',
+    description:
+      'Provide sourceCode, platform and metricCode together to request a popularity ranking. popularArtists is null without a metric or matching observations.',
+  })
   @ApiOkResponse({ type: PassportResponse })
   @ApiNotFoundResponse({ description: 'Territory not found' })
   passport(@Param() area: AreaReference, @Query() query: PassportQuery) {
@@ -85,7 +93,11 @@ export class MapController {
   }
 
   @Get('map/artist-counts')
-  @ApiOperation({ summary: 'List unique known artist counts by territory' })
+  @ApiOperation({
+    summary: 'List unique known artist counts by territory',
+    description:
+      'Counts include confirmed artists linked directly or through descendants. With a country parent and kind=city, the result includes all cities in that country. Match items to map features by kind and id.',
+  })
   @ApiOkResponse({ type: CountsResponse })
   @ApiNotFoundResponse({ description: 'Parent territory not found' })
   counts(@Query() query: CountsQuery) {

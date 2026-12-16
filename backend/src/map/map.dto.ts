@@ -28,6 +28,13 @@ export const linkKinds = [
 export type LinkKind = (typeof linkKinds)[number];
 
 export const identifier = /^(?=.*\S)\P{Cc}+$/u;
+export const localId = /^[1-9][0-9]{0,9}$/u;
+export const localIdSchema = {
+  type: String,
+  pattern: localId.source,
+  example: '123',
+  description: 'Local decimal ID as a string, from 1 to 2147483647.',
+} as const;
 
 export function GenreCodesQuery(description: string) {
   return applyDecorators(
@@ -51,7 +58,7 @@ export function GenreCodesQuery(description: string) {
 
 export class PageQuery {
   @ApiPropertyOptional({
-    type: Number,
+    type: 'integer',
     minimum: 1,
     maximum: 1000,
     default: 250,
@@ -60,7 +67,11 @@ export class PageQuery {
   @Matches(/^(?:[1-9][0-9]{0,2}|1000)$/u)
   limit?: string;
 
-  @ApiPropertyOptional({ maxLength: 64 })
+  @ApiPropertyOptional({
+    maxLength: 54,
+    description:
+      'Opaque nextCursor. Keep the route, territory and filters fixed.',
+  })
   @ValidateIf((_, value: unknown) => value !== undefined)
   @Matches(/^[1-9][0-9]{0,9}\.[A-Za-z0-9_-]{43}$/u)
   cursor?: string;
@@ -77,7 +88,13 @@ export class AreaReference {
   @IsIn(areaKinds)
   kind!: AreaKind;
 
-  @ApiProperty({ maxLength: 512, example: 'RUS' })
+  @ApiProperty({
+    minLength: 1,
+    maxLength: 512,
+    example: 'RUS',
+    description:
+      'Original atlas ID at kind. Keep country, region and city IDs as strings.',
+  })
   @IsString()
   @MaxLength(512)
   @Matches(identifier)
@@ -85,8 +102,8 @@ export class AreaReference {
 }
 
 export class ArtistReference {
-  @ApiProperty({ example: '123' })
-  @Matches(/^[1-9][0-9]{0,9}$/u)
+  @ApiProperty(localIdSchema)
+  @Matches(localId)
   artistId!: string;
 }
 
@@ -143,7 +160,10 @@ export class AreaResponse extends AreaReference {
   @ApiProperty()
   name!: string;
 
-  @ApiProperty()
+  @ApiProperty({
+    description:
+      'Atlas country ID when known. Falls back to this territory ID when no country relation exists.',
+  })
   countryCode!: string;
 
   @ApiPropertyOptional()
@@ -158,12 +178,18 @@ export class AreaResponse extends AreaReference {
     maxItems: 2,
     nullable: true,
     example: [37.62, 55.75],
+    description:
+      'Longitude and latitude, in that order. Null when coordinates are unavailable.',
   })
   coordinates!: [number, number] | null;
 }
 
 class PageResponse {
-  @ApiProperty({ type: String, nullable: true })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Opaque continuation cursor, or null on the last page.',
+  })
   nextCursor!: string | null;
 }
 

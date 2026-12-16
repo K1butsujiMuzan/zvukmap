@@ -13,6 +13,11 @@ export class AppController {
 
   @Get()
   @ApiCookieAuth('session')
+  @ApiOkResponse({
+    content: {
+      'text/html': { schema: { type: 'string', example: 'Hello World!' } },
+    },
+  })
   @ApiUnauthorizedResponse({ description: 'Session required' })
   getHello(): string {
     return this.appService.getHello();
@@ -20,7 +25,13 @@ export class AppController {
 
   @Get('health')
   @AllowAnonymous()
-  @ApiOkResponse({ schema: { example: { status: 'ok' } } })
+  @ApiOkResponse({
+    schema: {
+      type: 'object',
+      required: ['status'],
+      properties: { status: { type: 'string', enum: ['ok'] } },
+    },
+  })
   getHealth() {
     return { status: 'ok' };
   }
