@@ -2,13 +2,12 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 
 import { CatalogFilter } from '@/components/ui/CatalogFilter/CatalogFilter'
+import { Select } from '@/components/ui/Select/Select'
 import type {
   Artist,
   ArtistFilters,
   MusicCatalog,
-  MusicGenre,
 } from '@/shared/types/music-catalog'
-import { hasArtistFilters } from '@/utils/filter-artists'
 import { normalizeSearch } from '@/utils/normalize-search'
 
 import type { MapLayerSettings } from '../map-layer-settings'
@@ -17,8 +16,13 @@ import { MapLayerOptions } from '../MapLayerOptions/MapLayerOptions'
 import { MapSidebar } from '../MapSidebar/MapSidebar'
 import type { MapTool } from '../MapSidebar/MapSidebar'
 import type { World, WorldDetails } from '../project-map'
-import { categories, makeSearchIndex, searchMap } from './search-map'
-import type { MapSearchResult, SearchCategory } from './search-map'
+import {
+  categories,
+  makeSearchIndex,
+  searchMap,
+  searchSortOptions,
+} from './search-map'
+import type { MapSearchResult, SearchCategory, SearchSort } from './search-map'
 
 import styles from './MapSearch.module.scss'
 
@@ -37,7 +41,6 @@ type Props = {
   catalog?: MusicCatalog
   filters: ArtistFilters
   layer: MapLayerSettings
-  activeGenre?: MusicGenre
   activeTool?: MapTool
   isHidden: boolean
   hasError: boolean
@@ -57,7 +60,6 @@ export function MapSearch({
   catalog,
   filters,
   layer,
-  activeGenre,
   activeTool,
   isHidden,
   hasError,
@@ -71,6 +73,7 @@ export function MapSearch({
 }: Props) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<SearchCategory>('all')
+  const [sort, setSort] = useState<SearchSort>('relevance')
   const [limit, setLimit] = useState(PAGE_SIZE)
   const searchTrigger = useRef<HTMLButtonElement>(null)
   const filterTrigger = useRef<HTMLButtonElement>(null)
@@ -79,7 +82,8 @@ export function MapSearch({
   const resultsViewport = useRef<HTMLDivElement>(null)
   const panelId = useId()
   const searchIsVisible = activeTool === 'search' && !isHidden
-  const hasFilters = hasArtistFilters(filters)
+  const filterCount = Object.values(filters).filter(Boolean).length
+  const hasFilters = filterCount > 0
 
   useEffect(() => {
     if (searchIsVisible) {
@@ -96,8 +100,8 @@ export function MapSearch({
   )
   const normalizedQuery = normalizeSearch(query)
   const sections = useMemo(
-    () => (index ? searchMap(index, normalizedQuery, category) : []),
-    [category, index, normalizedQuery]
+    () => (index ? searchMap(index, normalizedQuery, category, sort) : []),
+    [category, index, normalizedQuery, sort]
   )
 
   function closePanel() {
@@ -117,12 +121,16 @@ export function MapSearch({
     }
   }
 
-  function changeQuery(value: string) {
-    setQuery(value)
+  function resetResultPage() {
     setLimit(PAGE_SIZE)
     if (resultsViewport.current) {
       resultsViewport.current.scrollTop = 0
     }
+  }
+
+  function changeQuery(value: string) {
+    setQuery(value)
+    resetResultPage()
   }
 
   if (isHidden) {
@@ -138,7 +146,7 @@ export function MapSearch({
     <div className={styles.search} onKeyDown={handleEscape}>
       <MapSidebar
         activeTool={activeTool}
-        activeGenreName={activeGenre?.name}
+        filterCount={filterCount}
         panelId={panelId}
         searchTrigger={searchTrigger}
         filterTrigger={filterTrigger}
@@ -188,6 +196,9 @@ export function MapSearch({
                 onClick={() => onToolChange('filters')}
               >
                 Фильтры
+                {hasFilters && (
+                  <span className={styles.filterCount}>{filterCount}</span>
+                )}
               </button>
             </div>
           )}
@@ -200,8 +211,14 @@ export function MapSearch({
               catalog={catalog}
               filters={filters}
               hasError={catalogError}
-              onApply={onApplyFilters}
-              onClear={onClearFilters}
+              onApply={(next) => {
+                resetResultPage()
+                onApplyFilters(next)
+              }}
+              onClear={() => {
+                resetResultPage()
+                onClearFilters()
+              }}
               onRetry={onRetry}
             />
           ) : (
@@ -235,27 +252,38 @@ export function MapSearch({
                 )}
               </div>
 
-              <div
-                className={styles.categories}
-                role="group"
-                aria-label="Категория результатов"
-              >
-                {categories.map(({ kind, title }) => (
-                  <button
-                    type="button"
-                    key={kind}
-                    aria-pressed={kind === category}
-                    onClick={() => {
-                      setCategory(kind)
-                      setLimit(PAGE_SIZE)
-                      if (resultsViewport.current) {
-                        resultsViewport.current.scrollTop = 0
-                      }
+              <div className={styles.searchOptions}>
+                <div
+                  className={styles.categories}
+                  role="group"
+                  aria-label="Категория результатов"
+                >
+                  {categories.map(({ kind, title }) => (
+                    <button
+                      type="button"
+                      key={kind}
+                      aria-pressed={kind === category}
+                      onClick={() => {
+                        setCategory(kind)
+                        resetResultPage()
+                      }}
+                    >
+                      {title}
+                    </button>
+                  ))}
+                </div>
+                {!hasError && resultCount > 0 && (
+                  <Select
+                    className={styles.sort}
+                    label="Сортировка результатов"
+                    options={searchSortOptions}
+                    value={sort}
+                    onChange={(value) => {
+                      setSort(value)
+                      resetResultPage()
                     }}
-                  >
-                    {title}
-                  </button>
-                ))}
+                  />
+                )}
               </div>
 
               <div className={styles.results} ref={resultsViewport}>

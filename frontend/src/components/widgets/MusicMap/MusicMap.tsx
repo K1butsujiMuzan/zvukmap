@@ -326,7 +326,6 @@ export function MusicMap() {
           catalog={catalog}
           filters={filters}
           layer={layer}
-          activeGenre={activeGenre}
           activeTool={activeTool}
           isHidden={isMapOnly}
           hasError={mapError || detailError}
