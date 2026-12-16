@@ -7,6 +7,7 @@ import type {
   MusicRelease,
   MusicTrack,
 } from '@/shared/types/music-catalog'
+import { formatTrackDuration } from '@/utils/catalog-metrics'
 import { normalizeSearch } from '@/utils/normalize-search'
 
 import { ArtistArtwork } from '../ArtistArtwork'
@@ -421,10 +422,7 @@ function TrackTable({
                   </span>
                 </th>
                 {releases && <td>{release?.title ?? '—'}</td>}
-                <td>
-                  {Math.floor(track.durationSeconds / 60)}:
-                  {String(track.durationSeconds % 60).padStart(2, '0')}
-                </td>
+                <td>{formatTrackDuration(track.durationSeconds)}</td>
                 <td>
                   {track.listenUrl ? (
                     <a

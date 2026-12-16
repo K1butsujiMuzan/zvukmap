@@ -40,8 +40,14 @@ export function artistCatalogUrl(filters: ArtistFilters = {}) {
   return query ? `${PAGES_CONFIG.ARTISTS}?${query}` : PAGES_CONFIG.ARTISTS
 }
 
-export function artistProfileUrl(id: string, filters: ArtistFilters = {}) {
-  const query = artistCatalogUrl(filters).split('?')[1]
+export function artistProfileUrl(
+  id: string,
+  filters: ArtistFilters = {},
+  tab?: 'overview' | 'tracks' | 'albums'
+) {
+  const params = new URLSearchParams(artistCatalogUrl(filters).split('?')[1])
+  if (tab) params.set('tab', tab)
+  const query = params.toString()
   const url = `${PAGES_CONFIG.ARTISTS}/${encodeURIComponent(id)}`
   return query ? `${url}?${query}` : url
 }

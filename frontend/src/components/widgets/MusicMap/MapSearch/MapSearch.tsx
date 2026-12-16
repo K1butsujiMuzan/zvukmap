@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, RefObject } from 'react'
 
 import { CatalogFilter } from '@/components/ui/CatalogFilter/CatalogFilter'
 import { Select } from '@/components/ui/Select/Select'
@@ -42,6 +42,7 @@ type Props = {
   filters: ArtistFilters
   layer: MapLayerSettings
   activeTool?: MapTool
+  input: RefObject<HTMLInputElement | null>
   isHidden: boolean
   hasError: boolean
   catalogError: boolean
@@ -61,6 +62,7 @@ export function MapSearch({
   filters,
   layer,
   activeTool,
+  input,
   isHidden,
   hasError,
   catalogError,
@@ -78,7 +80,6 @@ export function MapSearch({
   const searchTrigger = useRef<HTMLButtonElement>(null)
   const filterTrigger = useRef<HTMLButtonElement>(null)
   const layerTrigger = useRef<HTMLButtonElement>(null)
-  const input = useRef<HTMLInputElement>(null)
   const resultsViewport = useRef<HTMLDivElement>(null)
   const panelId = useId()
   const searchIsVisible = activeTool === 'search' && !isHidden
@@ -89,7 +90,7 @@ export function MapSearch({
     if (searchIsVisible) {
       input.current?.focus()
     }
-  }, [searchIsVisible])
+  }, [input, searchIsVisible])
 
   const index = useMemo(
     () =>

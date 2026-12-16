@@ -19,6 +19,9 @@ const paths = {
     'M9 18V5l12-2v13M9 18a3 2 0 1 1-6 0 3 2 0 1 1 6 0Zm12-2a3 2 0 1 1-6 0 3 2 0 1 1 6 0Z',
   microphone: 'M15.5 11.5a4.25 4.25 0 1 0-3-3m3 3-9 9L3 17l9.5-8.5m0 0 3 3',
   chevron: 'm6 9 6 6 6-6',
+  back: 'M20 12H4m7-7-7 7 7 7',
+  close: 'm6 6 12 12M18 6 6 18',
+  external: 'M13 5h6v6m0-6-9 9m7-1v6H5V7h6',
 } as const
 
 export function MapIcon({ name }: { name: keyof typeof paths }) {

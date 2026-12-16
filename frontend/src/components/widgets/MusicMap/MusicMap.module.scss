@@ -252,6 +252,8 @@ html:has(.map) {
   }
 
   svg {
+    inline-size: 20px;
+    block-size: 20px;
     stroke: currentcolor;
     stroke-linecap: round;
     stroke-width: 1.65px;
@@ -303,6 +305,10 @@ html:has(.map) {
 .artists {
   display: grid;
   gap: 8px;
+}
+
+.genreArtists {
+  margin-block: 16px;
 }
 
 .artist {
@@ -360,11 +366,6 @@ html:has(.map) {
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-}
-
-.backToRegion {
-  margin-block-end: 10px;
-  font-size: 13px;
 }
 
 .close:focus-visible,

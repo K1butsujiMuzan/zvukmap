@@ -14,6 +14,8 @@ const MAX_ZOOM = 72
 const CITY_ZOOM = 16
 export const MAP_ZOOM_STEP = 1.45
 
+export type MapCamera = { center: MapPoint; zoom: number }
+
 function centeredView(
   point: MapPoint,
   { width, height }: MapSize,
@@ -113,6 +115,17 @@ export function useMapNavigation(viewport: RefObject<SVGSVGElement | null>) {
     centerOn(WORLD_CENTER, base)
   }
 
+  function getCamera(): MapCamera {
+    return {
+      center: view.invert([size.width / 2, size.height / 2]),
+      zoom: base > 0 ? view.k / base : 1,
+    }
+  }
+
+  function restoreCamera({ center, zoom }: MapCamera) {
+    centerOn(center, base * zoom)
+  }
+
   function focusPoint(point: MapPoint) {
     centerOn(point, base * CITY_ZOOM)
   }
@@ -176,6 +189,8 @@ export function useMapNavigation(viewport: RefObject<SVGSVGElement | null>) {
     zoomBy,
     panBy,
     resetView,
+    getCamera,
+    restoreCamera,
     focusPoint,
     focusBounds,
     handleMapKey,
