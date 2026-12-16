@@ -195,26 +195,50 @@ async function seed(db: PrismaService) {
     data: [
       {
         kind: 'PREVIEW',
-        uri: 'https://example.org/preview',
+        platform: 'apple-music',
+        uri: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview115/v4/e5/74/ea/e574ea35-5d6d-56d0-73b0-abe24a2fcf00/mzaf_16881033463858329452.plus.aac.p.m4a',
         rightsRef: 'preview-rights',
       },
       {
         kind: 'EMBED',
-        uri: 'https://example.org/embed',
+        platform: 'yandex-music',
+        uri: 'https://music.yandex.ru/iframe/album/7/track/42',
         rightsRef: 'embed-rights',
       },
-      { kind: 'EXTERNAL_LINK', uri: 'https://example.org/song' },
       {
         kind: 'EXTERNAL_LINK',
-        uri: 'https://example.org/old',
+        uri: 'https://www.youtube.com/watch?v=aaaaaaaaaaa',
+      },
+      {
+        kind: 'EXTERNAL_LINK',
+        uri: 'https://www.youtube.com/watch?v=bbbbbbbbbbb',
         expiresAt: new Date('2000-01-01T00:00:00Z'),
       },
       { kind: 'EXTERNAL_LINK', uri: 'https://user:pass@example.org/song' },
     ].map((option) => ({
       ...fact,
       recordingId: song.id,
-      platform: 'test',
+      platform: 'youtube',
       ...option,
+    })),
+  });
+  await db.recordingExternalId.createMany({
+    data: [
+      { namespace: 'youtube_video_id', externalId: 'aaaaaaaaaaa' },
+      { namespace: 'youtube_video_id', externalId: 'bbbbbbbbbbb' },
+      { namespace: 'yandex_track_id', externalId: '42' },
+      {
+        namespace: 'apple_preview_url',
+        externalId:
+          'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview115/v4/e5/74/ea/e574ea35-5d6d-56d0-73b0-abe24a2fcf00/mzaf_16881033463858329452.plus.aac.p.m4a',
+      },
+    ].map((identifier) => ({
+      ...identifier,
+      ...fact,
+      recordingId: song.id,
+      method: 'REVIEWED',
+      evidenceRef: 'fixture',
+      confirmedAt: observedAt,
     })),
   });
   return {
@@ -474,10 +498,11 @@ describe('Public artist details (e2e)', () => {
       {
         id: String(data.song.id),
         durationMs: 180_000,
-        playback: ['EMBED', 'EXTERNAL_LINK', 'PREVIEW'].map((kind) => ({
-          kind,
-          platform: 'test',
-        })),
+        playback: [
+          { kind: 'PREVIEW', platform: 'apple-music' },
+          { kind: 'EMBED', platform: 'yandex-music' },
+          { kind: 'EXTERNAL_LINK', platform: 'youtube' },
+        ],
       },
     ]);
     const { body: nextSong } = await request(server)

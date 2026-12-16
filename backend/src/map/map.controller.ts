@@ -25,6 +25,10 @@ import {
   PassportQuery,
   PassportResponse,
 } from './passport.dto.js';
+import {
+  TerritoryRecordingsQuery,
+  TerritoryRecordingsResponse,
+} from './territory-recordings.dto.js';
 
 @Controller()
 @ApiTags('Music Map')
@@ -54,6 +58,19 @@ export class MapController {
   @ApiNotFoundResponse({ description: 'Territory not found' })
   passport(@Param() area: AreaReference, @Query() query: PassportQuery) {
     return this.service.passport(area, query);
+  }
+
+  @Get('geography/areas/:kind/:id/recordings')
+  @ApiOperation({
+    summary: 'List recordings with playable options for a territory',
+  })
+  @ApiOkResponse({ type: TerritoryRecordingsResponse })
+  @ApiNotFoundResponse({ description: 'Territory not found' })
+  recordings(
+    @Param() area: AreaReference,
+    @Query() query: TerritoryRecordingsQuery,
+  ) {
+    return this.service.recordings(area, query);
   }
 
   @Get('geography/areas/:kind/:id/passport/children')

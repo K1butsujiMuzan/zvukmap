@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "observedAt": "2026-12-16T00:00:00Z",
+  "entries": [
+    {
+      "recordingMbid": "5cbc1f32-3bfd-48e9-953c-5ec847f86370",
+      "artistMbids": ["f4abc0b5-3f7a-4eff-8f78-ac078dbce533"],
+      "platform": "soundcloud",
+      "kind": "EXTERNAL_LINK",
+      "uri": "https://soundcloud.com/billieeilish/ocean-eyes",
+      "evidence": [
+        "https://musicbrainz.org/release/0131f0a7-ed52-472a-9b57-5cd15b59d2f8",
+        "https://community.soundcloud.com/partner/billie"
+      ],
+      "note": "Billie Eilish — Ocean Eyes. MusicBrainz связывает оригинальный однодорожечный релиз и авторскую публикацию SoundCloud."
+    },
+    {
+      "recordingMbid": "eb55caed-0b5b-46be-ac23-5088678aa1ba",
+      "artistMbids": ["50e6a302-823f-4537-afd5-d90b7ee96c2c"],
+      "isrc": "RUB421500192",
+      "platform": "youtube",
+      "kind": "EXTERNAL_LINK",
+      "uri": "https://www.youtube.com/watch?v=oQiRufzWjlo",
+      "evidence": [
+        "https://musicbrainz.org/artist/50e6a302-823f-4537-afd5-d90b7ee96c2c/recordings?page=1",
+        "https://musicbrainz.org/release-group/f270e134-d583-4b11-9642-5f6c61fe967d",
+        "https://www.youtube.com/watch?v=oQiRufzWjlo"
+      ],
+      "note": "Винтаж — Ева. Студийная запись из Sex (2009). Доставка на YouTube от National Digital Aggregator для Velvet Music. В каталоге проверяется ISRC записи из Sex."
+    },
+    {
+      "recordingMbid": "ea6d0a0e-ab11-49ae-b1df-186e71fb2815",
+      "artistMbids": ["11bcbbf4-1252-496a-b747-06942f3d76db"],
+      "isrc": "US5NR2536803",
+      "platform": "soundcloud",
+      "kind": "EXTERNAL_LINK",
+      "uri": "https://soundcloud.com/molchat-doma/sudno-boris-ryzhy-live-at",
+      "evidence": [
+        "https://musicbrainz.org/release/83e6d403-e6f3-47f8-91b9-39f9a0608a0f",
+        "https://molchatdoma.com/music/",
+        "https://soundcloud.com/molchat-doma/sets/live-at-panorama-hotel"
+      ],
+      "note": "Молчат Дома — Sudno (Boris Ryzhy), концертная версия Live at Panorama Hotel, третья позиция. Сайт группы ведёт на этот набор, ссылка ведёт на отдельный трек."
+    },
+    {
+      "recordingMbid": "ea6d0a0e-ab11-49ae-b1df-186e71fb2815",
+      "artistMbids": ["11bcbbf4-1252-496a-b747-06942f3d76db"],
+      "isrc": "US5NR2536803",
+      "platform": "youtube",
+      "kind": "EXTERNAL_LINK",
+      "uri": "https://www.youtube.com/watch?v=BZs-Uvjucno",
+      "evidence": [
+        "https://musicbrainz.org/release/83e6d403-e6f3-47f8-91b9-39f9a0608a0f",
+        "https://www.youtube.com/watch?v=BZs-Uvjucno"
+      ],
+      "note": "Тот же концертный трек Live at Panorama Hotel. Доставка BWSCD Inc с указанием эксклюзивной лицензии Sacred Bones Records."
+    }
+  ]
+}

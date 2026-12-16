@@ -27,6 +27,11 @@ import type {
 } from './map.dto.js';
 import { pagination, positiveInt32 } from './pagination.js';
 import { passportChildrenDefaultLimit } from './passport.dto.js';
+import { territoryRecordingPage } from './territory-recordings.js';
+import type {
+  TerritoryRecordingsQuery,
+  TerritoryRecordingsResponse,
+} from './territory-recordings.dto.js';
 import type {
   PassportChildrenQuery,
   PassportChildrenResponse,
@@ -144,6 +149,26 @@ export class MapService {
             metric && popularArtists.length
               ? { metric, items: popularArtists }
               : null,
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  recordings(
+    area: AreaReference,
+    query: TerritoryRecordingsQuery,
+  ): Promise<TerritoryRecordingsResponse> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const row = await tx.geoArea.findUnique({
+          where: areaKey(area.kind, area.id),
+          select: areaSelect,
+        });
+        if (!row) throw new NotFoundException('Territory not found');
+        return {
+          area: areaResponse(row),
+          ...(await territoryRecordingPage(tx, row.id, area, query)),
         };
       },
       { isolationLevel: 'RepeatableRead' },

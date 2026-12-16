@@ -3,7 +3,6 @@ import { Prisma } from '../generated/prisma/client.js';
 import { pagination, positiveInt32 } from '../map/pagination.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
-  playbackKinds,
   type ArtistRecording,
   type ArtistRecordingsPage,
   type ArtistRelease,
@@ -14,8 +13,6 @@ import {
   type ArtistReleaseTrack,
   type ArtistReleaseTracksPage,
   type MusicPageQuery,
-  type Playback,
-  type PlaybackKind,
 } from './artist-music.dto.js';
 import {
   artistRecordings,
@@ -25,7 +22,7 @@ import {
   artistReleaseTracks,
 } from './artist-music.sql.js';
 import { artistTrackPagination } from './artist-track-pagination.js';
-import { isPublicHttps } from './public-resource.js';
+import { loadPlayback } from './recording-playback.js';
 
 type Tx = Prisma.TransactionClient;
 type GroupRow = Omit<ArtistReleaseGroup, 'id'> & { id: number };
@@ -39,56 +36,6 @@ type TrackRow = Omit<ArtistReleaseTrack, 'recording'> & {
   recordingTitle: string;
   recordingDurationMs: number | null;
 };
-
-const publicPlaybackKinds: ReadonlySet<string> = new Set(playbackKinds);
-
-function isPlaybackKind(kind: string): kind is PlaybackKind {
-  return publicPlaybackKinds.has(kind);
-}
-
-async function loadPlayback(tx: Tx, recordingIds: number[]) {
-  const result = new Map<number, Playback[]>();
-  if (!recordingIds.length) return result;
-  const now = new Date();
-  const rows = await tx.recordingPlayback.findMany({
-    where: {
-      recordingId: { in: [...new Set(recordingIds)] },
-      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-    },
-    select: {
-      recordingId: true,
-      platform: true,
-      kind: true,
-      uri: true,
-      expiresAt: true,
-      rightsRef: true,
-      sourceCode: true,
-    },
-    orderBy: [
-      { recordingId: 'asc' },
-      { platform: 'asc' },
-      { kind: 'asc' },
-      { uri: 'asc' },
-      { sourceCode: 'asc' },
-    ],
-  });
-  for (const { recordingId, expiresAt, rightsRef, kind, ...option } of rows) {
-    if (
-      !isPlaybackKind(kind) ||
-      !isPublicHttps(option.uri) ||
-      (kind !== 'EXTERNAL_LINK' && !rightsRef?.trim())
-    )
-      continue;
-    const options = result.get(recordingId) ?? [];
-    options.push({
-      ...option,
-      kind,
-      expiresAt: expiresAt?.toISOString() ?? null,
-    });
-    result.set(recordingId, options);
-  }
-  return result;
-}
 
 function musicIdPage(query: MusicPageQuery, ...scope: unknown[]) {
   return pagination(
