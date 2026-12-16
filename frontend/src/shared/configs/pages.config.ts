@@ -4,4 +4,8 @@ export const PAGES_CONFIG = {
   CITIES: '/cities',
   ANALYTICS: '/analytics',
   TOURS: '/tours',
+  LOGIN: '/login',
+  REGISTER: '/register',
+  FORGOT_PASSWORD: '/forgot-password',
+  RESET_PASSWORD: '/reset-password',
 }

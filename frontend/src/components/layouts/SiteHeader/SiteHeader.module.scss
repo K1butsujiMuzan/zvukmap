@@ -47,3 +47,79 @@
 .accent {
   fill: var(--color-cyan);
 }
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: clamp(8px, 1.4vw, 22px);
+}
+
+.login {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-block-size: 40px;
+  padding-inline: 16px;
+  border-radius: 999px;
+  color: var(--color-dark);
+  background: var(--color-cyan);
+  font-size: 14px;
+  font-weight: 720;
+  text-decoration: none;
+  transition-property: background-color;
+
+  &:hover {
+    background: var(--color-light-cyan);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+
+  svg {
+    inline-size: 18px;
+    block-size: 18px;
+    stroke: currentcolor;
+    stroke-width: 1.7px;
+    stroke-linecap: round;
+  }
+}
+
+@media (width <= 460px) {
+  .header {
+    gap: 7px;
+  }
+
+  .brand {
+    gap: 5px;
+    padding-inline: 9px;
+    font-size: 20px;
+  }
+
+  .mark {
+    inline-size: 31px;
+    block-size: 31px;
+  }
+
+  .login {
+    gap: 5px;
+    padding-inline: 10px;
+  }
+}
+
+@media (width <= 360px) {
+  .brand {
+    padding-inline: 7px;
+    font-size: 19px;
+  }
+
+  .actions {
+    gap: 6px;
+  }
+
+  .login svg {
+    display: none;
+  }
+}

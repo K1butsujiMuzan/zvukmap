@@ -5,7 +5,13 @@ import { PAGES_CONFIG } from '@/shared/configs/pages.config'
 
 import styles from './SiteHeader.module.scss'
 
-export function SiteHeader({ floating = false }: { floating?: boolean }) {
+export function SiteHeader({
+  floating = false,
+  showLogin = true,
+}: {
+  floating?: boolean
+  showLogin?: boolean
+}) {
   return (
     <header className={styles.header} data-floating={floating || undefined}>
       <Link
@@ -47,7 +53,18 @@ export function SiteHeader({ floating = false }: { floating?: boolean }) {
         </svg>
         <span>zvukmap</span>
       </Link>
-      <ThemeSwitch />
+      <div className={styles.actions}>
+        <ThemeSwitch />
+        {showLogin && (
+          <Link className={styles.login} href={PAGES_CONFIG.LOGIN}>
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="7" r="4" />
+              <path d="M4 21v-2a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v2" />
+            </svg>
+            Войти
+          </Link>
+        )}
+      </div>
     </header>
   )
 }
