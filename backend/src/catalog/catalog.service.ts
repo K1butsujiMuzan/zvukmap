@@ -8,19 +8,27 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { catalogCards } from './catalog-cards.js';
 import { catalogPagination } from './catalog-pagination.js';
+import type { CatalogPosition } from './catalog-pagination.js';
+import { countPresence, readPresencePage } from './catalog-presence.js';
+import type { ResourceFilters } from './catalog-presence.js';
 import {
   artistNameSearchProbe,
   artistsByName,
   artistsBySearch,
   artistsWithoutPopularity,
   artistsWithPopularity,
+  catalogCount,
 } from './catalog-sql.js';
 import type {
   ArtistRow,
   CatalogFilters,
   PopularityMetric,
 } from './catalog-sql.js';
-import type { CatalogQuery, CatalogResponse } from './catalog.dto.js';
+import type {
+  CatalogQuery,
+  CatalogResponse,
+  CatalogSort,
+} from './catalog.dto.js';
 
 function popularityMetric(query: CatalogQuery): PopularityMetric | undefined {
   const { sourceCode, platform, metricCode, minPopularity } = query;
@@ -80,6 +88,64 @@ async function catalogArea(
   return city ?? region ?? country;
 }
 
+function resourceFilters(query: CatalogQuery): ResourceFilters {
+  const requested = [
+    ['MUSIC_LINK', query.hasMusicLinks],
+    ['SOCIAL', query.hasSocialLinks],
+    ['CONTACT', query.hasContacts],
+  ] as const;
+  return requested.flatMap(([kind, value]) =>
+    value === undefined ? [] : [[kind, value === 'true'] as const],
+  );
+}
+
+async function catalogPage(
+  tx: Prisma.TransactionClient,
+  filters: CatalogFilters,
+  sort: CatalogSort,
+  metric: PopularityMetric | undefined,
+  minimum: string | undefined,
+  after: CatalogPosition | undefined,
+  take: number,
+): Promise<ArtistRow[]> {
+  if (sort === 'popularity' && metric) {
+    const rows =
+      after?.key === null
+        ? []
+        : await tx.$queryRaw<ArtistRow[]>(
+            artistsWithPopularity(filters, metric, minimum, after, take),
+          );
+    if (minimum === undefined && rows.length < take) {
+      // Once the cursor is in the unknown segment, stay there.
+      const afterId = after?.key === null ? after.id : 0;
+      rows.push(
+        ...(await tx.$queryRaw<ArtistRow[]>(
+          artistsWithoutPopularity(
+            filters,
+            metric,
+            afterId,
+            take - rows.length,
+          ),
+        )),
+      );
+    }
+    return rows;
+  }
+  const { search, area } = filters;
+  if (search !== undefined && area?.kind !== 'CITY' && !metric) {
+    const head = await tx.$queryRaw<ArtistRow[]>(
+      artistNameSearchProbe(search, filters, after, take),
+    );
+    if (head.length === take) return head;
+    return tx.$queryRaw<ArtistRow[]>(
+      artistsBySearch(search, filters, after, take),
+    );
+  }
+  return tx.$queryRaw<ArtistRow[]>(
+    artistsByName(filters, after, take, metric, minimum),
+  );
+}
+
 @Injectable()
 export class CatalogService {
   constructor(private readonly prisma: PrismaService) {}
@@ -90,6 +156,11 @@ export class CatalogService {
     const artistKinds = [...new Set(query.artistKinds)].sort();
     const sort = query.sort ?? 'name';
     const metric = popularityMetric(query);
+    const resources = resourceFilters(query);
+    const hasRecordings =
+      query.hasRecordings === undefined
+        ? undefined
+        : query.hasRecordings === 'true';
     const minimum =
       query.minPopularity === undefined
         ? undefined
@@ -103,6 +174,10 @@ export class CatalogService {
       artistKinds,
       metric,
       minimum,
+      // Keep the original cursor scope for clients without presence filters.
+      ...(hasRecordings === undefined && !resources.length
+        ? []
+        : [[hasRecordings, resources]]),
     ]);
 
     return this.prisma.$transaction(
@@ -127,45 +202,37 @@ export class CatalogService {
             );
         }
 
-        const filters = { search, area, genreIds, artistKinds };
-        let rows: ArtistRow[];
-        if (sort === 'popularity' && metric) {
-          rows =
-            after?.key === null
-              ? []
-              : await tx.$queryRaw<ArtistRow[]>(
-                  artistsWithPopularity(filters, metric, minimum, after, take),
-                );
-          if (minimum === undefined && rows.length < take) {
-            // Once the cursor is in the unknown segment, stay there.
-            const afterId = after?.key === null ? after.id : 0;
-            rows.push(
-              ...(await tx.$queryRaw<ArtistRow[]>(
-                artistsWithoutPopularity(
-                  filters,
-                  metric,
-                  afterId,
-                  take - rows.length,
-                ),
-              )),
-            );
-          }
-        } else if (search !== undefined && area?.kind !== 'CITY' && !metric) {
-          rows = await tx.$queryRaw<ArtistRow[]>(
-            artistNameSearchProbe(search, filters, after, take),
-          );
-          if (rows.length < take) {
-            rows = await tx.$queryRaw<ArtistRow[]>(
-              artistsBySearch(search, filters, after, take),
-            );
-          }
-        } else {
-          rows = await tx.$queryRaw<ArtistRow[]>(
-            artistsByName(filters, after, take, metric, minimum),
-          );
-        }
+        const filters = {
+          search,
+          area,
+          genreIds,
+          artistKinds,
+          hasRecordings,
+          resources,
+        };
+        const rows = await readPresencePage(
+          tx,
+          resources,
+          after,
+          take,
+          (position, size) =>
+            catalogPage(tx, filters, sort, metric, minimum, position, size),
+        );
         const { items, nextCursor } = finish(rows);
-        return { items: await catalogCards(tx, items), nextCursor };
+        const cards = await catalogCards(tx, items);
+        const total =
+          query.includeTotal === 'true'
+            ? await countPresence(
+                tx,
+                catalogCount(filters, metric, minimum),
+                resources,
+              )
+            : undefined;
+        return {
+          items: cards,
+          nextCursor,
+          ...(total === undefined ? {} : { totalCount: total }),
+        };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );

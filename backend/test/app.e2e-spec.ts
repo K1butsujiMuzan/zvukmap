@@ -1339,6 +1339,7 @@ describe('HTTP and authentication (e2e)', () => {
           genres: [],
           geography: [],
           popularity: [],
+          links: [],
         });
         expect(Buffer.byteLength(page.text)).toBeLessThan(250 * limit);
         const next = await request(server)
@@ -1441,6 +1442,11 @@ describe('HTTP and authentication (e2e)', () => {
       'countryCode',
       'cursor',
       'genreIds',
+      'hasContacts',
+      'hasMusicLinks',
+      'hasRecordings',
+      'hasSocialLinks',
+      'includeTotal',
       'limit',
       'metricCode',
       'minPopularity',

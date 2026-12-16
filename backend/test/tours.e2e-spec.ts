@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -460,5 +460,394 @@ describe('Tour Management (e2e)', () => {
     expect(
       body.paths['/api/tours/cities/{id}/partners'].get.security,
     ).toBeUndefined();
+    const catalog = body.paths['/api/artists'].get;
+    const cityPartners = body.paths['/api/tours/cities/{id}/partners'].get;
+    for (const [operation, schema, filters] of [
+      [
+        catalog,
+        'CatalogResponse',
+        [
+          'hasContacts',
+          'hasMusicLinks',
+          'hasRecordings',
+          'hasSocialLinks',
+          'includeTotal',
+        ],
+      ],
+      [cityPartners, 'TourPartnersResponse', ['hasContacts', 'includeTotal']],
+    ] as const) {
+      expect(operation.security).toBeUndefined();
+      expect(
+        operation.parameters
+          .filter(
+            ({ name }: { name: string }) =>
+              name.startsWith('has') || name === 'includeTotal',
+          )
+          .map(({ name }: { name: string }) => name)
+          .sort(),
+      ).toEqual(filters);
+      for (const name of filters) {
+        expect(operation.parameters).toContainEqual(
+          expect.objectContaining({
+            name,
+            required: false,
+            schema: expect.objectContaining({ type: 'boolean' }),
+          }),
+        );
+      }
+      expect(operation.parameters).toContainEqual(
+        expect.objectContaining({
+          name: 'limit',
+          schema: expect.objectContaining({ type: 'integer' }),
+        }),
+      );
+      expect(
+        operation.responses['200'].content['application/json'].examples.empty
+          .value,
+      ).toMatchObject({ items: [], nextCursor: null });
+      expect(
+        operation.responses['400'].content['application/json'].schema.properties
+          .message.oneOf,
+      ).toHaveLength(2);
+      expect(
+        operation.responses['404'].content['application/json'].schema.properties
+          .message.type,
+      ).toBe('string');
+      expect(body.components.schemas[schema].required).not.toContain(
+        'totalCount',
+      );
+      expect(body.components.schemas[schema].properties).toMatchObject({
+        nextCursor: { type: 'string', nullable: true },
+        totalCount: { type: 'integer', minimum: 0 },
+      });
+    }
+    expect(
+      body.components.schemas.CatalogListArtist.properties.links.maxItems,
+    ).toBe(10);
+    expect(body.components.schemas.CatalogLink.properties.label).toMatchObject({
+      nullable: true,
+      type: 'string',
+    });
+    expect(
+      body.components.schemas.ArtistDetail.properties.links.items.$ref,
+    ).toBe('#/components/schemas/ArtistLink');
+  });
+
+  it('filters both lists by publishable data and counts all distinct matches before pagination', async () => {
+    const fact = { sourceCode: data.city.sourceCode, observedAt: new Date() };
+    const secondSource = `${fact.sourceCode}-duplicate`;
+    await db.dataSource.create({
+      data: { code: secondSource, name: 'Second test source' },
+    });
+    const cityId = `${fact.sourceCode}-presence`;
+    const city = await db.geoArea.create({
+      data: {
+        ...fact,
+        kind: 'CITY',
+        name: 'Presence test',
+        mapId: cityId,
+        countryId: data.country.id,
+      },
+    });
+    const createArtist = (name: string) =>
+      db.artist.create({
+        data: { ...fact, name, nameKey: name.toLowerCase(), kind: 'GROUP' },
+      });
+    const invalid = await createArtist('Aaron');
+    const a = await createArtist('Bea');
+    const b = await createArtist('Cam');
+    const empty = await createArtist('Dan');
+    await db.artistGeo.createMany({
+      data: [invalid, a, b, empty, a].map(({ id }, index) => ({
+        ...fact,
+        areaId: city.id,
+        artistId: id,
+        kind: 'BASED_IN',
+        evidenceKey: `presence-${index}`,
+        evidenceRef: 'fixture',
+      })),
+    });
+    const recording = await db.recording.create({
+      data: { ...fact, title: 'Test recording' },
+    });
+    await db.recordingArtist.createMany({
+      data: [
+        { ...fact, artistId: a.id, recordingId: recording.id },
+        {
+          ...fact,
+          sourceCode: secondSource,
+          artistId: a.id,
+          recordingId: recording.id,
+        },
+        { ...fact, artistId: b.id, recordingId: recording.id },
+      ],
+    });
+    await db.artistResource.createMany({
+      data: [
+        {
+          artistId: invalid.id,
+          kind: 'CONTACT',
+          uri: 'https://user:pass@example.org/private',
+        },
+        {
+          artistId: invalid.id,
+          kind: 'MUSIC_LINK',
+          uri: 'https://example.org:99999/bad',
+        },
+        {
+          artistId: invalid.id,
+          kind: 'SOCIAL',
+          uri: 'https://999.999.999.999/invalid',
+        },
+        {
+          artistId: invalid.id,
+          kind: 'OFFICIAL_SITE',
+          uri: 'https://example.org',
+        },
+        {
+          artistId: a.id,
+          kind: 'CONTACT',
+          uri: 'https://example.org:8443/contact',
+        },
+        {
+          artistId: b.id,
+          kind: 'CONTACT',
+          uri: 'mailto:booking+tour@example.org',
+        },
+        {
+          artistId: a.id,
+          kind: 'SOCIAL',
+          uri: 'https://música.example/profile',
+        },
+        { artistId: b.id, kind: 'SOCIAL', uri: 'https://example.org/profile' },
+        {
+          artistId: b.id,
+          kind: 'MUSIC_LINK',
+          uri: 'https://example.org/music',
+        },
+        ...Array.from({ length: 6 }, (_, index) => ({
+          artistId: a.id,
+          kind: 'MUSIC_LINK',
+          uri: `https://example.org/music/${index}`,
+        })),
+        {
+          artistId: a.id,
+          kind: 'MUSIC_LINK',
+          uri: 'https://example.org/music/0',
+          sourceCode: secondSource,
+        },
+      ].map((row) => ({ ...fact, ...row })),
+    });
+    const filters = {
+      hasRecordings: 'true',
+      hasMusicLinks: 'true',
+      hasSocialLinks: 'true',
+      hasContacts: 'true',
+    };
+    const catalogUrl = '/api/artists';
+    const first = await request(server)
+      .get(catalogUrl)
+      .query({
+        cityId,
+        artistKinds: 'GROUP',
+        ...filters,
+        includeTotal: true,
+        limit: 1,
+      })
+      .expect(200);
+    expect(first.body).toMatchObject({
+      totalCount: 2,
+      items: [{ id: String(a.id) }],
+    });
+    expect(
+      first.body.items[0].links.map(({ uri }: { uri: string }) => uri),
+    ).toEqual([
+      ...Array.from(
+        { length: 5 },
+        (_, index) => `https://example.org/music/${index}`,
+      ),
+      'https://música.example/profile',
+    ]);
+    const next = await request(server)
+      .get(catalogUrl)
+      .query({
+        cityId,
+        artistKinds: 'GROUP',
+        ...filters,
+        includeTotal: true,
+        cursor: first.body.nextCursor,
+      })
+      .expect(200);
+    expect(next.body).toMatchObject({
+      totalCount: 2,
+      nextCursor: null,
+      items: [{ id: String(b.id) }],
+    });
+    await request(server)
+      .get(catalogUrl)
+      .query({
+        cityId,
+        artistKinds: 'GROUP',
+        ...filters,
+        hasContacts: false,
+        cursor: first.body.nextCursor,
+      })
+      .expect(400);
+
+    for (const key of Object.keys(filters)) {
+      const { body } = await request(server)
+        .get(catalogUrl)
+        .query({ cityId, [key]: false, includeTotal: true })
+        .expect(200);
+      expect(body.totalCount).toBe(2);
+      expect(body.items.map(({ id }: { id: string }) => id)).toEqual([
+        String(invalid.id),
+        String(empty.id),
+      ]);
+    }
+    const { body: noMatches } = await request(server)
+      .get(catalogUrl)
+      .query({ cityId, ...filters, q: 'aaron', includeTotal: true })
+      .expect(200);
+    expect(noMatches).toEqual({ items: [], nextCursor: null, totalCount: 0 });
+    const alias = `presence ${cityId}`;
+    await db.artistAlias.create({
+      data: { ...fact, artistId: a.id, alias, nameKey: alias },
+    });
+    const { body: byAlias } = await request(server)
+      .get(catalogUrl)
+      .query({ q: alias, hasContacts: true, includeTotal: true })
+      .expect(200);
+    expect(byAlias.totalCount).toBe(1);
+    expect(byAlias.items.map(({ id }: { id: string }) => id)).toEqual([
+      String(a.id),
+    ]);
+    const metric = {
+      sourceCode: fact.sourceCode,
+      platform: 'test',
+      metricCode: 'test',
+    };
+    await db.artistPopularity.create({
+      data: {
+        ...metric,
+        observedAt: fact.observedAt,
+        artistId: b.id,
+        value: '10',
+      },
+    });
+    const { body: popularity } = await request(server)
+      .get(catalogUrl)
+      .query({
+        cityId,
+        ...filters,
+        ...metric,
+        sort: 'popularity',
+        includeTotal: true,
+      })
+      .expect(200);
+    expect(popularity.totalCount).toBe(2);
+    expect(popularity.items.map(({ id }: { id: string }) => id)).toEqual([
+      String(b.id),
+      String(a.id),
+    ]);
+    const { body: minimum } = await request(server)
+      .get(catalogUrl)
+      .query({
+        cityId,
+        ...filters,
+        ...metric,
+        minPopularity: '10',
+        includeTotal: true,
+      })
+      .expect(200);
+    expect(minimum.totalCount).toBe(1);
+    expect(minimum.items.map(({ id }: { id: string }) => id)).toEqual([
+      String(b.id),
+    ]);
+    const { body: detail } = await request(server)
+      .get(`${catalogUrl}/${a.id}`)
+      .expect(200);
+    expect(
+      detail.links.filter(
+        ({ kind }: { kind: string }) => kind === 'MUSIC_LINK',
+      ),
+    ).toHaveLength(7);
+    expect(detail.links).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: 'CONTACT' })]),
+    );
+    const { body: recordings } = await request(server)
+      .get(`${catalogUrl}/${a.id}/recordings`)
+      .expect(200);
+    expect(recordings.items).toHaveLength(1);
+
+    const { body: withContacts } = await request(server)
+      .get(partners(cityId))
+      .query({ hasContacts: true, includeTotal: true, limit: 1 })
+      .expect(200);
+    expect(withContacts).toMatchObject({
+      totalCount: 2,
+      items: [
+        {
+          links: [
+            expect.objectContaining({
+              uri: 'https://example.org:8443/contact',
+            }),
+            expect.objectContaining({ kind: 'SOCIAL' }),
+          ],
+        },
+      ],
+    });
+    statements.length = 0;
+    const { body: remainder } = await request(server)
+      .get(partners(cityId))
+      .query({ hasContacts: true, cursor: withContacts.nextCursor })
+      .expect(200);
+    expect(remainder.items.map(({ id }: { id: string }) => id)).toEqual([
+      String(b.id),
+    ]);
+    expect(remainder).not.toHaveProperty('totalCount');
+    expect(selects().some((sql) => sql.includes(' AS total'))).toBe(false);
+    const { body: withoutContacts } = await request(server)
+      .get(partners(cityId))
+      .query({ hasContacts: false, includeTotal: true })
+      .expect(200);
+    expect(withoutContacts.totalCount).toBe(2);
+    expect(
+      withoutContacts.items.every(({ links }: { links: { kind: string }[] }) =>
+        links.every(({ kind }) => kind !== 'CONTACT'),
+      ),
+    ).toBe(true);
+
+    for (const [url, sort, scope, key, query] of [
+      [
+        catalogUrl,
+        'name',
+        [null, null, null, cityId, [], [], null, null],
+        'aaron',
+        { cityId },
+      ],
+      [partners(cityId), 'cityConnection', [cityId, null, [], []], '0', {}],
+    ] as const) {
+      const hash = createHash('sha256')
+        .update(JSON.stringify(['artists-v1', sort, scope]))
+        .digest('base64url');
+      const cursor = `${invalid.id}.${Buffer.from(key).toString('base64url')}.${hash}`;
+      const { body } = await request(server)
+        .get(url)
+        .query({ ...query, cursor, includeTotal: true })
+        .expect(200);
+      expect(body.totalCount).toBe(4);
+      expect(body.items).toHaveLength(3);
+      for (const value of ['1', 'TRUE', '']) {
+        await request(server)
+          .get(url)
+          .query({ ...query, hasContacts: value })
+          .expect(400);
+        await request(server)
+          .get(url)
+          .query({ ...query, includeTotal: value })
+          .expect(400);
+      }
+    }
   });
 });

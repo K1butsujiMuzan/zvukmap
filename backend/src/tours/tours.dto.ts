@@ -12,6 +12,8 @@ import {
   CatalogArtist,
   CatalogGenre,
   CatalogQuery,
+  PublicArtistLinkDto,
+  totalCountProperty,
 } from '../catalog/catalog.dto.js';
 import { identifier } from '../map/map.dto.js';
 import { PassportResponse } from '../map/passport.dto.js';
@@ -85,7 +87,12 @@ export class TourCitiesNotFound {
 }
 
 export class PartnerCityParams {
-  @ApiProperty({ maxLength: 512, example: '1159151585' })
+  @ApiProperty({
+    maxLength: 512,
+    example: '1159151585',
+    description:
+      'Original city map ID. The server also enforces a limit of 512 UTF-8 bytes.',
+  })
   @IsString()
   @IsByteLength(1, 512)
   @Matches(identifier)
@@ -97,9 +104,11 @@ export class PartnerQuery extends PickType(CatalogQuery, [
   'genreIds',
   'artistKinds',
   'cursor',
+  'hasContacts',
+  'includeTotal',
 ]) {
   @ApiPropertyOptional({
-    type: Number,
+    type: 'integer',
     minimum: 1,
     maximum: 50,
     default: partnerPageDefault,
@@ -109,18 +118,9 @@ export class PartnerQuery extends PickType(CatalogQuery, [
   limit?: string;
 }
 
-class PartnerLink {
+class PartnerLink extends PublicArtistLinkDto {
   @ApiProperty({ enum: partnerResourceKinds })
   kind!: (typeof partnerResourceKinds)[number];
-
-  @ApiProperty({ format: 'uri', maxLength: 2048 })
-  uri!: string;
-
-  @ApiProperty({ type: String, nullable: true, maxLength: 256 })
-  label!: string | null;
-
-  @ApiProperty()
-  sourceCode!: string;
 }
 
 export class TourPartner extends PickType(CatalogArtist, [
@@ -145,6 +145,8 @@ export class TourPartner extends PickType(CatalogArtist, [
   @ApiProperty({
     type: [PartnerLink],
     maxItems: partnerLinkLimit * partnerResourceKinds.length,
+    description:
+      'Up to five public links per kind. CONTACT contains public professional contacts. Empty if none are available.',
   })
   links!: PartnerLink[];
 }
@@ -153,6 +155,13 @@ export class TourPartnersResponse {
   @ApiProperty({ type: [TourPartner], maxItems: 50 })
   items!: TourPartner[];
 
-  @ApiProperty({ type: String, nullable: true })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Null on the last page or an empty result.',
+  })
   nextCursor!: string | null;
+
+  @ApiPropertyOptional(totalCountProperty)
+  totalCount?: number;
 }

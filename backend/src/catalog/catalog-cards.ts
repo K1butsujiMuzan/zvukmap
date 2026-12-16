@@ -1,5 +1,8 @@
 import { Prisma } from '../generated/prisma/client.js';
 import type { CatalogArtist } from './catalog.dto.js';
+import { catalogLinkKinds, catalogLinkLimit } from './catalog.dto.js';
+import type { CatalogListArtist } from './catalog.dto.js';
+import { publicArtistLinks } from './catalog-presence.js';
 import type { ArtistRow } from './catalog-sql.js';
 import { isPublicHttps } from './public-resource.js';
 
@@ -122,15 +125,17 @@ export function attribution({
 export async function catalogCards(
   tx: Prisma.TransactionClient,
   artists: readonly ArtistRow[],
-): Promise<CatalogArtist[]> {
+): Promise<CatalogListArtist[]> {
   if (!artists.length) return [];
-  const [cards, images] = await Promise.all([
+  const ids = artists.map(({ id }) => id);
+  const [cards, images, links] = await Promise.all([
     catalogFacts(tx, artists),
     tx.artistResource.findMany({
-      where: { artistId: { in: artists.map(({ id }) => id) }, kind: 'IMAGE' },
+      where: { artistId: { in: ids }, kind: 'IMAGE' },
       select: { artistId: true, uri: true, ...attributionSelect },
       orderBy: [{ artistId: 'asc' }, { sourceCode: 'asc' }, { uri: 'asc' }],
     }),
+    publicArtistLinks(tx, ids, catalogLinkKinds),
   ]);
   const selected = new Map<string, (typeof images)[number]>();
   for (const image of images) {
@@ -139,10 +144,16 @@ export async function catalogCards(
   }
   return cards.map((card) => {
     const image = selected.get(card.id);
+    const artistLinks = links.get(Number(card.id)) ?? [];
     return {
       ...card,
       imageUrl: image?.uri ?? null,
       imageAttribution: image ? attribution(image) : null,
+      links: catalogLinkKinds.flatMap((kind) =>
+        artistLinks
+          .filter((link) => link.kind === kind)
+          .slice(0, catalogLinkLimit),
+      ),
     };
   });
 }
