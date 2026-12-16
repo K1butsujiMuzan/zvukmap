@@ -8,7 +8,7 @@ export type Tx = Prisma.TransactionClient;
 export async function withWriter<T>(
   connectionString: string,
   work: (
-    write: <R>(fn: (tx: Tx) => Promise<R>) => Promise<R>,
+    write: <R>(fn: (tx: Tx) => Promise<R>, timeout?: number) => Promise<R>,
     lost: AbortSignal,
   ) => Promise<T>,
 ) {
@@ -33,7 +33,7 @@ export async function withWriter<T>(
       { pid: number; ok: boolean }[]
     >`SELECT pg_backend_pid() pid, pg_try_advisory_lock(${importLockKey}::bigint) ok`;
     if (!lock.ok) throw new Error('WRITER_BUSY');
-    return await work(async (fn) => {
+    return await work(async (fn, timeout = 60000) => {
       lost.signal.throwIfAborted();
       return db.$transaction(
         async (tx) => {
@@ -48,7 +48,7 @@ export async function withWriter<T>(
           if (!check.ok) throw new Error('SESSION_LOST');
           return fn(tx);
         },
-        { timeout: 60000 },
+        { timeout },
       );
     }, lost.signal);
   } finally {

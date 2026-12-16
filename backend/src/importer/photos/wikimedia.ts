@@ -3,6 +3,24 @@ import { z } from 'zod';
 import { photo, isPhotoName } from './commons.js';
 
 const userAgent = 'MusicMap/1.0 (https://github.com/K1butsujiMuzan/zvukmap)';
+// wbgetentities returns all claims, including properties unrelated to photos.
+async function readJson(response: Response): Promise<unknown> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new SyntaxError();
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  for (;;) {
+    const part = await reader.read();
+    if (part.done) break;
+    bytes += part.value.byteLength;
+    if (bytes > 32 * 1024 * 1024) {
+      await reader.cancel();
+      throw Error('RESPONSE_TOO_LARGE');
+    }
+    chunks.push(part.value);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+}
 const qid = z.string().regex(/^Q[1-9]\d{0,14}$/);
 const bindings = z.object({
   results: z.object({
@@ -80,19 +98,92 @@ export function facts(input: unknown) {
   return result;
 }
 
+const claim = z.object({
+  rank: z.enum(['preferred', 'normal', 'deprecated']),
+  mainsnak: z.object({
+    snaktype: z.enum(['value', 'novalue', 'somevalue']),
+    datavalue: value.optional(),
+  }),
+});
+const entitySchema = z.object({
+  id: qid,
+  claims: z.object({
+    P434: z.array(claim).optional(),
+    P18: z.array(claim).optional(),
+  }),
+});
+export function actionFacts(body: unknown, ids: string[]) {
+  const { entities } = z
+    .object({ entities: z.record(z.string(), z.unknown()) })
+    .parse(body);
+  const result = new Map<
+    string,
+    { mbids: string[]; images: { name: string; preferred: boolean }[] }
+  >();
+  for (const id of ids) {
+    const raw = entities[id];
+    if (
+      z
+        .object({
+          id: z.literal(id),
+          missing: z.union([z.literal(true), z.literal('')]),
+        })
+        .safeParse(raw).success
+    )
+      continue;
+    const entity = entitySchema.parse(raw);
+    if (entity.id !== id) throw Error('ENTITY_MISMATCH');
+    const values = (rows: z.infer<typeof claim>[] = []) =>
+      rows
+        .filter(
+          (r) => r.rank !== 'deprecated' && r.mainsnak.snaktype === 'value',
+        )
+        .map((r) => ({
+          name: value.parse(r.mainsnak.datavalue).value,
+          preferred: r.rank === 'preferred',
+        }));
+    const mbids = values(entity.claims.P434).map((r) => r.name.toLowerCase());
+    const images = values(entity.claims.P18)
+      .filter((r) => isPhotoName(r.name))
+      .sort(
+        (a, b) =>
+          Number(b.preferred) - Number(a.preferred) ||
+          a.name.localeCompare(b.name),
+      )
+      .slice(0, 4);
+    result.set(id, { mbids, images });
+  }
+  return result;
+}
 export class Wikimedia {
-  requests = { commons: 0, sparql: 0, retries: 0 };
+  temporaryErrors = 0;
+  retryAt = 0;
+  get count() {
+    return this.used;
+  }
+  private cooldown = new Map<string, number>();
+  requests: {
+    commons: number;
+    sparql: number;
+    retries: number;
+    action?: number;
+  } = { commons: 0, sparql: 0, retries: 0, action: 0 };
   private next = 0;
   private used = 0;
   constructor(
     private max: number,
     private send: typeof fetch = fetch,
+    private interval = 1000,
+    private signal = new AbortController().signal,
+    private maxWait = 30000,
+    private actionApi = false,
   ) {}
   private async get(
-    provider: 'commons' | 'sparql',
+    provider: 'commons' | 'sparql' | 'action',
     params: Record<string, string>,
   ) {
     const base = {
+      action: 'https://www.wikidata.org/w/api.php',
       commons: 'https://commons.wikimedia.org/w/api.php',
       sparql: 'https://query.wikidata.org/sparql',
     }[provider];
@@ -102,15 +193,26 @@ export class Wikimedia {
       ...(provider === 'sparql' ? {} : { maxlag: '5', formatversion: '2' }),
       ...params,
     }).toString();
-    for (let attempt = 0; attempt < 3; attempt++) {
+    const attempts = this.maxWait > 30000 ? 8 : 3;
+    for (let attempt = 0; attempt < attempts; attempt++) {
       if (this.used >= this.max) throw Error('REQUEST_LIMIT');
-      if (this.next - Date.now() > 30000) throw Error('RETRY_LATER');
-      await delay(Math.max(0, this.next - Date.now()));
+      const wait =
+        Math.max(this.next, this.cooldown.get(provider) ?? 0) - Date.now();
+      if (wait > this.maxWait) throw Error('RETRY_LATER');
+      if (wait > 0)
+        await delay(wait, undefined, { signal: this.signal }).catch(() => {
+          throw Error('INTERRUPTED');
+        });
+      if (this.signal.aborted) throw Error('INTERRUPTED');
       this.used++;
-      this.requests[provider]++;
+      this.requests[provider] = (this.requests[provider] ?? 0) + 1;
       if (attempt) this.requests.retries++;
-      this.next = Date.now() + 1000;
-      let retry = 2000 * 2 ** attempt;
+      this.next = Date.now() + this.interval;
+      let retry = 5000 * 2 ** attempt;
+      let reason = 'NETWORK_ERROR',
+        status = 0,
+        retryAfterMs: number | null = null;
+      let permanent = false;
       try {
         const res = await this.send(url, {
           headers: {
@@ -121,40 +223,71 @@ export class Wikimedia {
                 : 'application/json',
           },
           redirect: 'error',
-          signal: AbortSignal.timeout(15000),
+          signal: AbortSignal.any([this.signal, AbortSignal.timeout(30000)]),
         });
+        status = res.status;
         const header = res.headers.get('retry-after');
         if (header) {
           const ms = /^\d+$/.test(header)
             ? Number(header) * 1000
             : Date.parse(header) - Date.now();
-          if (!Number.isNaN(ms)) retry = Math.max(retry, ms);
+          if (Number.isFinite(ms)) {
+            retryAfterMs = Math.max(0, ms);
+            retry = Math.max(retry, ms);
+          }
         }
         if (res.ok) {
-          const body: unknown = await res.json();
+          const body = await readJson(res);
           const error = z
             .object({ error: z.object({ code: z.string() }) })
             .safeParse(body);
           if (!error.success) return body;
-          if (
-            !['maxlag', 'ratelimited', 'readonly'].includes(
-              error.data.error.code,
-            )
-          )
-            throw Error('API_ERROR');
+          const code = error.data.error.code;
+          reason = /^[a-z0-9_-]{1,60}$/i.test(code)
+            ? 'API_' + code.toUpperCase().replaceAll('-', '_')
+            : 'API_ERROR';
+          permanent = ![
+            'maxlag',
+            'ratelimited',
+            'readonly',
+            'timeout',
+            'internal_api_error_DBConnectionError',
+          ].includes(code);
         } else {
+          reason = 'HTTP_' + status;
+          permanent = status !== 429 && status !== 408 && status < 500;
           await res.body?.cancel();
-          if (res.status !== 429 && res.status !== 408 && res.status < 500)
-            throw Error('HTTP_' + res.status);
         }
       } catch (e) {
-        if (e instanceof Error && /^(HTTP_|API_ERROR)/.test(e.message)) throw e;
-        if (attempt === 2)
-          throw Error(
-            e instanceof SyntaxError ? 'INVALID_JSON' : 'NETWORK_ERROR',
-          );
+        if (this.signal.aborted) throw Error('INTERRUPTED');
+        if (e instanceof Error && e.message === 'RESPONSE_TOO_LARGE') {
+          reason = e.message;
+          permanent = true;
+        } else if (e instanceof SyntaxError) reason = 'INVALID_JSON';
+        else if (e instanceof Error && e.name === 'TimeoutError')
+          reason = 'TIMEOUT';
+        else if (e instanceof Error) {
+          const cause = z
+            .object({ code: z.string().regex(/^[A-Z_0-9]{1,40}$/) })
+            .safeParse(e.cause);
+          if (cause.success) reason = cause.data.code;
+        }
       }
-      this.next = Date.now() + retry;
+      console.error(
+        JSON.stringify({
+          provider,
+          status,
+          reason,
+          retryAfterMs,
+          attempt: attempt + 1,
+          waitMs: permanent ? null : retry,
+        }),
+      );
+      if (permanent) throw Error(reason);
+      this.temporaryErrors++;
+      this.retryAt = Date.now() + retry;
+      this.cooldown.set(provider, this.retryAt);
+      if (attempt + 1 === attempts) throw Error('RETRY_EXHAUSTED_' + reason);
     }
     throw Error('RETRY_EXHAUSTED');
   }
@@ -172,7 +305,31 @@ export class Wikimedia {
       qid: r.item.value.split('/').pop()!,
     }));
   }
-  async entities(ids: string[]) {
+  async entities(ids: string[], known?: Set<string>) {
+    if (!ids.length || ids.length > 50) throw Error('INVALID_BATCH');
+    if (!this.actionApi) return this.sparqlEntities(ids);
+    const result = new Map<
+      string,
+      { mbids: string[]; images: { name: string; preferred: boolean }[] }
+    >();
+    const direct = known ? ids.filter((id) => known.has(id)) : ids;
+    const discovered = known ? ids.filter((id) => !known.has(id)) : [];
+    if (discovered.length)
+      for (const [id, data] of await this.sparqlEntities(discovered))
+        result.set(id, data);
+    for (let i = 0; i < direct.length; i += 10) {
+      const group = direct.slice(i, i + 10).map((id) => qid.parse(id));
+      const body = await this.get('action', {
+        action: 'wbgetentities',
+        ids: group.join('|'),
+        props: 'claims',
+        redirects: 'no',
+      });
+      for (const [id, data] of actionFacts(body, group)) result.set(id, data);
+    }
+    return result;
+  }
+  async sparqlEntities(ids: string[]) {
     if (!ids.length || ids.length > 50) throw Error('INVALID_BATCH');
     const query =
       'SELECT ?item ?mbid ?image ?rank WHERE { VALUES ?item { ' +
@@ -198,7 +355,7 @@ export class Wikimedia {
           action: 'query',
           prop: 'imageinfo',
           iiprop: 'url|size|mime|extmetadata',
-          iiurlwidth: '500',
+          iiurlwidth: '1000',
           titles: group.map((n) => 'File:' + n).join('|'),
         }),
       );
@@ -206,10 +363,23 @@ export class Wikimedia {
         const title = 'File:' + name;
         const normalized =
           query.normalized?.find((n) => n.from === title)?.to ?? title;
-        result.set(
-          name,
-          photo(query.pages.find((p) => p.title === normalized)),
-        );
+        const page = query.pages.find((p) => p.title === normalized);
+        if (!page) throw Error('INCOMPLETE_RESPONSE');
+        if (
+          !('missing' in page) &&
+          !('invalid' in page) &&
+          !Array.isArray(page.imageinfo)
+        )
+          throw Error('INVALID_IMAGEINFO');
+        if (
+          Array.isArray(page.imageinfo) &&
+          page.imageinfo.some(
+            (info: unknown) =>
+              z.object({ thumberror: z.string() }).safeParse(info).success,
+          )
+        )
+          throw Error('THUMBNAIL_ERROR');
+        result.set(name, photo(page));
       }
     }
     return result;

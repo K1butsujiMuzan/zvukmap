@@ -7,9 +7,9 @@ const pageSchema = z.object({
     .array(
       z.object({
         thumburl: z.string(),
-        thumbwidth: z.number().min(400).max(600),
+        thumbwidth: z.number().min(500).max(1600),
         descriptionurl: z.string(),
-        width: z.number().positive(),
+        width: z.number().min(500),
         height: z.number().positive(),
         mime: z.enum(['image/jpeg', 'image/webp', 'image/png']),
         extmetadata: z.record(z.string(), z.object({ value: z.unknown() })),
@@ -156,7 +156,7 @@ export function isPhotoName(name: string) {
   return (
     /\.(?:jpe?g|png|webp)$/i.test(name) &&
     !/[|<>#\p{Cc}]/u.test(name) &&
-    !/(?:logo|album[ _-]?art|cover|poster|signature|обложк|логотип|афиша)/i.test(
+    !/(?:logo|album[ _-]?art|cover|poster|signature|caricature|illustration|silhouette|wordmark|autograph|discography|drawing|портрет работы|автограф|обложк|логотип|афиша)/i.test(
       name,
     )
   );

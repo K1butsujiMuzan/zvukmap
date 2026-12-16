@@ -48,6 +48,20 @@ export class Links {
   }
 }
 
+export function parseArtist(line: string) {
+  const row = artist.parse(JSON.parse(line));
+  const qids: string[] = [];
+  for (const raw of row.relations ?? []) {
+    const r = relation.safeParse(raw);
+    if (!r.success || r.data.ended) continue;
+    qids.push(
+      /^https?:\/\/(?:www\.)?wikidata\.org\/(?:wiki|entity)\/(Q[1-9]\d{0,14})\/?$/.exec(
+        r.data.url.resource,
+      )?.[1] ?? '',
+    );
+  }
+  return { mbid: row.id.toLowerCase(), qids };
+}
 export async function scanDump(options: Options, links: Links) {
   const ids = new Set<string>();
   let offset = options.offset ?? 0;
@@ -64,18 +78,9 @@ export async function scanDump(options: Options, links: Links) {
       }
       scanned++;
       try {
-        const row = artist.parse(JSON.parse(line ?? ''));
-        const mbid = row.id.toLowerCase();
+        const { mbid, qids } = parseArtist(line ?? '');
         ids.add(mbid);
-        for (const raw of row.relations ?? []) {
-          const r = relation.safeParse(raw);
-          if (!r.success || r.data.ended) continue;
-          const id =
-            /^https?:\/\/(?:www\.)?wikidata\.org\/wiki\/(Q[1-9]\d{0,14})\/?$/.exec(
-              r.data.url.resource,
-            )?.[1];
-          links.add(mbid, id ?? '');
-        }
+        for (const id of qids) links.add(mbid, id);
       } catch {
         invalid++;
       }

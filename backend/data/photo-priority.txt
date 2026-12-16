@@ -1,0 +1,33 @@
+# MusicBrainz Artist ID | подсказка для редактора
+bf24ca37-25f4-4e34-9aec-460b94364cfc | Shakira
+859d0860-d480-4efd-970c-c05d5f1776b8 | Beyoncé
+c8b03190-306c-4120-bb0b-6f2ebfc06ea9 | The Weeknd
+0d79fe8e-ba27-4859-bb8c-2f255f346853 | BTS
+20244d07-534f-4eff-b4d4-930878889970 | Taylor Swift
+b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d | The Beatles
+0383dadf-2a4e-4d10-a46a-e9e041da8eb3 | Queen
+f27ec8db-af05-4f36-916e-3d57f91ecf5e | Michael Jackson
+79239441-bfd5-4981-a70c-55c3f15c1287 | Madonna
+65f4f0c5-ef9e-490c-aee3-909e7ae6b2ab | Metallica
+5b11f4ce-a62d-471e-81fc-a69a8278c7da | Nirvana
+39ab1aed-75e0-4140-bd47-540276886b60 | Oasis
+83d91898-7763-47d7-b03b-b92132375c47 | Pink Floyd
+a74b1b7f-71a5-4011-9441-d0b5e4122711 | Radiohead
+b2d122f9-eadb-4930-a196-8f221eeb0c66 | Rammstein
+8bfac288-ccc5-448d-9573-c33ea2aa5c30 | Red Hot Chili Peppers
+a3cb23fc-acd3-4ce0-8f36-1e5aa6a18432 | U2
+72c536dc-7137-4477-a521-567eeb840fa8 | Bob Dylan
+056e4f3e-d505-4dad-8ec1-d04f521cbb56 | Daft Punk
+b83bc61f-8451-4a5d-8b8e-7e9ed295e822 | Elton John
+e21857d5-3256-4547-afb3-4b6ded592596 | Gorillaz
+678d88b2-87b0-403b-b63d-5da7465aecc3 | Led Zeppelin
+f59c5520-5f46-4d2c-b2c4-822eabf53419 | Linkin Park
+1f36a3a2-9687-4819-ac55-54d7ff0b8b88 | Ария
+5ca35ace-4006-4d4a-af04-5cd91dafab14 | Би-2
+7da030e4-3b08-4e29-b497-344d809589fd | Виктор Цой
+f7456b5b-e5a5-454e-b5db-047308210c8e | ДДТ
+48bb0d78-b13f-426d-9c18-7dcfa554ca10 | Звери
+cec59910-2d12-46ec-8e39-85ca06acb0ed | Земфира
+064db6e8-fdfb-4acb-a327-fc2de75b37de | Кино
+f91b9b28-25b7-4064-81d1-f43163085770 | Мумий Тролль
+0783b768-6719-450b-a7e1-7e891da17af3 | Сплин

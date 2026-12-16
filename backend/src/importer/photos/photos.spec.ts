@@ -1,6 +1,11 @@
 import { Links } from './identity.js';
 import { clean, photo } from './commons.js';
-import { facts, Wikimedia } from './wikimedia.js';
+import { actionFacts, facts, Wikimedia } from './wikimedia.js';
+
+vi.mock('node:timers/promises', () => ({
+  setTimeout: (ms: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, ms)),
+}));
 
 const page = (
   license = 'CC BY-SA 4.0',
@@ -93,4 +98,63 @@ it('caps batches and counts retries against the request budget', async () => {
   await expect(new Wikimedia(3, send).entities(['Q1'])).rejects.toThrow(
     'RETRY_LATER',
   );
+});
+
+it('validates Action claims and never treats incomplete entities as missing photos', () => {
+  const claim = (value: string, rank = 'normal') => ({
+    rank,
+    mainsnak: { snaktype: 'value', datavalue: { value } },
+  });
+  const claims = {
+    P434: [claim('a'), claim('b', 'deprecated')],
+    P18: [claim('Cover.jpg'), claim('Portrait.jpg', 'preferred')],
+  };
+  expect(
+    actionFacts({ entities: { Q1: { id: 'Q1', claims } } }, ['Q1']).get('Q1'),
+  ).toEqual({
+    mbids: ['a'],
+    images: [{ name: 'Portrait.jpg', preferred: true }],
+  });
+  expect(() => actionFacts({ entities: {} }, ['Q1'])).toThrow();
+  expect(() =>
+    actionFacts({ entities: { Q1: { id: 'Q2', claims } } }, ['Q1']),
+  ).toThrow();
+});
+
+it('honours HTTP-date Retry-After, retries maxlag and counts every attempt', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 429,
+          headers: { 'retry-after': 'Thu, 01 Jan 2026 00:01:00 GMT' },
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ error: { code: 'maxlag' } }))
+      .mockResolvedValueOnce(
+        Response.json({ entities: { Q1: { id: 'Q1', claims: {} } } }),
+      );
+    const api = new Wikimedia(3, send, 1000, undefined, 3600000, true);
+    const response = api.entities(['Q1']);
+    await vi.advanceTimersByTimeAsync(59999);
+    expect(send).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10001);
+    expect((await response).get('Q1')?.images).toEqual([]);
+    expect(api.temporaryErrors).toBe(2);
+    expect(api.count).toBe(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('does not retry a permanent HTTP error', async () => {
+  const api = new Wikimedia(
+    10,
+    async () => new Response(null, { status: 403 }),
+  );
+  await expect(api.entities(['Q1'])).rejects.toThrow('HTTP_403');
+  expect(api.count).toBe(1);
 });
