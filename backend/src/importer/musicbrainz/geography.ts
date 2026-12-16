@@ -93,7 +93,16 @@ export class GeoBatch {
     private observedAt: Date,
     private runId: number,
   ) {}
-  add(item: Item, artistId: number, line: number, stats: typeof initialGeo) {
+  proposals() {
+    return this.links.values();
+  }
+  add(
+    item: Item,
+    artistId: number,
+    line: number,
+    stats: typeof initialGeo,
+    direct?: ReadonlySet<string>,
+  ) {
     const observedAt = this.observedAt;
     const rows = facts(item, this.matcher);
     stats[rows.length ? 'withGeography' : 'withoutGeography']++;
@@ -108,6 +117,20 @@ export class GeoBatch {
       subdivisions,
     } of rows) {
       const { place, reason, node, method } = result;
+      if (
+        direct &&
+        (!origin ||
+          !direct.has(origin) ||
+          reason ||
+          node?.id !== origin ||
+          !place ||
+          !relation)
+      ) {
+        if (reason === 'AMBIGUOUS') stats.ambiguous++;
+        else if (reason === 'CONFLICT' || reason === 'CYCLE') stats.conflicts++;
+        else stats.missing++;
+        continue;
+      }
       const details = {
         field,
         origin,
@@ -178,7 +201,7 @@ export class GeoBatch {
           evidenceRef: JSON.stringify(details),
           observedAt,
         });
-      if (node && method && !this.ids.has(node.id)) {
+      if (!direct && node && method && !this.ids.has(node.id)) {
         this.ids.set(node.id, {
           sourceCode,
           namespace: 'area_mbid',

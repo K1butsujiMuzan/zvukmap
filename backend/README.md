@@ -381,3 +381,169 @@ node --env-file-if-exists=.env "$cli" release-report 11
 ```
 
 Этот предварительный контроль предназначен для первой попытки возобновления. Resume использует сохранённый путь и параметры, заново проверяет SHA-256 и читает архив до строки 555 720. До конца этого чтения счётчики не растут. После обработки проблемной строки ожидается рост `oversize` и диагностический пример. После новой паузы проверьте свежий отчёт и причину остановки, затем возобновляйте тот же runId исправленным CLI. Старый CLI снова остановится на oversized-строке, в том числе при её повторном чтении из уже зафиксированного префикса.
+
+## TASK-022C. Уточнение географии на Selectel
+
+Инструкция для оператора. Команды не выполняются автоматически. Работать в отдельной собранной ревизии backend с тем же каталогом PostgreSQL и доступом к архивам. Не заменять dist и node_modules работающего процесса. Нужны проверенная резервная копия, запас места под WAL, Node проекта, bsdtar, PostgreSQL client и Bash. Пока идёт проверка, Release может работать. Оба пишущих CLI используют одну блокировку.
+
+### 1. Перенос
+
+В PowerShell из backend указать существующие SSH-алиас и абсолютный каталог backend сервера без пробелов. Передать только поставку B без .env. Если каталог назначения уже существует, проверить его содержимое и использовать новый путь вместо перезаписи.
+
+```powershell
+$Remote = Read-Host 'SSH user@host'
+$Backend = Read-Host 'Absolute backend path'
+$R = 'data/musicbrainz/dumps/geo-022'
+ssh $Remote "mkdir '$Backend/$R'"
+if ($LASTEXITCODE -ne 0) { throw 'Check destination' }
+scp "$R/ne_10m_populated_places.dbf" "$R/r.dbf" "$R/admin1CodesASCII.txt" "$R/cities5000.txt" "$R/manifest.json" "${Remote}:$Backend/$R/"
+```
+
+### 2. Проверка перед паузой
+
+На сервере из каталога backend в Bash. При другом расположении архивов заменить D. Для новой ревизии перед проверкой выполнить npm ci, npm run db:generate и npm run build. База должна содержать карту и базовый каталог. Убедиться, что .env и окружение указывают на нужный экземпляр. Для SQL использовать заранее настроенное подключение psql через PGSERVICE либо PGHOST, PGDATABASE, PGUSER и .pgpass. Проверить совпадение цели с CLI.
+
+```bash
+set -euo pipefail
+D="$PWD/data/musicbrainz/dumps"
+R="$PWD/data/musicbrainz/dumps/geo-022"
+A="$D/artist.tar.xz"
+B="$D/area.tar.xz"
+M="$R/manifest.json"
+nodecli=(node --env-file-if-exists=.env)
+mb=("${nodecli[@]}" dist/importer/musicbrainz/main.js)
+geo=("${nodecli[@]}" dist/importer/musicbrainz/geo-main.js)
+inputs=(--artist "$A" --area "$B" --manifest "$M" --batch 500)
+bsdtar --version
+psql -X -v ON_ERROR_STOP=1 -c 'SELECT current_database(),inet_server_addr(),inet_server_port()'
+sha256sum -c <<EOF
+94e8b8cebbc0c2612fa79f74e24090e69ccec57a63bd59b5f31eaa3772d1cb3f  $A
+09c277232d58067f2840f62ccb1d1de21afe7b549e8f3ad8da551044466c5340  $B
+1f7a6c615da82255c0c15a8ee18dd9e1ed8ca1186de7fe257708172ab0a33455  $M
+EOF
+npm run mb:geo-audit -- --area "$B" --references "$R" --check "$M"
+"${mb[@]}" release-report 11
+```
+
+Ожидаются 4 580 строк и checked=true. Перед записью снять исходные показатели по разделу 7. Сам geo-main читает два архива и манифест, проверяет их хеши, совместимость и все цели в БД. Оригинальные четыре справочника нужны только для независимой проверки B.
+
+### 3. Корректная пауза Release №11
+
+Если уже COMPLETED, пропустить остановку и последующий resume Release. При PAUSED проверить причину. Для RUNNING сверить PID процесса Node, команду, каталог и журнал с runId 11. При управлении супервизором исключить автоматический перезапуск. В исходном терминале допустим один Ctrl+C. Иначе в Bash отправить сигнал только подтверждённому PID Node, без массового завершения процессов.
+
+```bash
+ps -C node -o pid,etime,args | grep 'musicbrainz/main.js release'
+read -rp 'Verified Node PID of Release 11: ' release_pid
+[[ $release_pid =~ ^[1-9][0-9]*$ ]]
+ps -p "$release_pid" -o pid,args
+readlink "/proc/$release_pid/cwd"
+# После ручной сверки
+kill -INT "$release_pid"
+while kill -0 "$release_pid" 2>/dev/null; do sleep 2; done
+"${mb[@]}" release-report 11
+```
+
+Сохранить текущие processed и stopCode. Ожидается PAUSED/CANCELLED либо завершение EOF. При ином состоянии разобраться до записи. Не применять SIGKILL. Не использовать проверку старого checkpoint 555720 из инструкции TASK-017D.
+
+### 4. Проверка 10 000 строк
+
+```bash
+"${geo[@]}" dry-run "${inputs[@]}" --limit 10000
+```
+
+Ожидаются id=null, COMPLETED/LIMIT и processed=10000. Проверить matchedArtists, groups.world, группы RU/BY/KZ, конфликты, свободное место и нагрузку. Для необязательного полного dry-run заменить --limit 10000 на --all. Режимы dry-run и report используют транзакции READ ONLY.
+
+### 5. Отдельно согласованный пишущий пилот
+
+```bash
+"${geo[@]}" apply "${inputs[@]}" --limit 100
+"${geo[@]}" dry-run "${inputs[@]}" --limit 100
+```
+
+Сохранить выведенный runId. Повтор должен показать ноль inserted и всех трёх переходов. Проверить SQL и HTTP ниже. LIMIT завершает пилот, продолжать его как полный запуск нельзя.
+
+### 6. Массовое применение после согласования
+
+При успешных проверках хешей, БД, ограниченного чтения и пилота, отсутствии неожиданных конфликтов, регрессий API и проблем с ресурсами можно сразу выполнить один полный пишущий проход с начала. Уже применённое пропускается. Без полного dry-run нет предварительной оценки числа изменений и затрат WAL. Следить за местом, нагрузкой, ошибками API и скоростью. У geo-main нет автоматической проверки дискового резерва Release.
+
+```bash
+umask 077
+logs=$(mktemp -d "$HOME/geo-022.XXXXXX")
+nohup "${geo[@]}" apply "${inputs[@]}" --all >"$logs/geo.log" 2>&1 </dev/null &
+geo_pid=$!
+echo "$geo_pid $logs"
+tail -n 5 "$logs/geo.log"
+# После появления runId в журнале
+read -rp 'Geography runId: ' geo_id
+"${geo[@]}" report "$geo_id"
+```
+
+Ждать COMPLETED/EOF. Состояние RUNNING само по себе не подтверждает наличие живого процесса. В новой сессии заново задать переменные из раздела 2 и восстановить logs, geo_id и PID по журналу и ps. При WRITER_BUSY выяснить, какой импорт удерживает блокировку.
+
+### 7. SQL и HTTP до и после
+
+```bash
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN READ ONLY;
+WITH facts AS (
+ SELECT g.artist_id, a.kind, a.id, c.iso_alpha2 AS country,
+        CASE a.kind WHEN 'CITY' THEN 3 WHEN 'REGION' THEN 2 ELSE 1 END AS lvl
+ FROM artist_geo g JOIN geo_area a ON a.id=g.area_id
+ JOIN geo_area c ON c.id=coalesce(a.country_id,a.id)
+ WHERE g.kind IN ('ASSOCIATED_AREA','BIRTH','FORMATION','BASED_IN')
+), best AS (SELECT artist_id,max(lvl) AS lvl FROM facts GROUP BY artist_id)
+SELECT count(*) AS mapped,(SELECT count(*) FROM artist)-count(*) AS unmapped,
+ count(*) FILTER(WHERE lvl=3) AS city,count(*) FILTER(WHERE lvl=2) AS region,
+ count(*) FILTER(WHERE lvl=1) AS country FROM best;
+SELECT coalesce(c.iso_alpha2,'WORLD') AS scope,a.kind,
+ count(DISTINCT g.artist_id) AS artists,count(DISTINCT a.id) AS territories
+FROM artist_geo g JOIN geo_area a ON a.id=g.area_id
+JOIN geo_area c ON c.id=coalesce(a.country_id,a.id)
+WHERE g.kind IN ('ASSOCIATED_AREA','BIRTH','FORMATION','BASED_IN')
+GROUP BY GROUPING SETS ((a.kind),(c.iso_alpha2,a.kind))
+HAVING grouping(c.iso_alpha2)=1 OR c.iso_alpha2 IN ('RU','BY','KZ')
+ORDER BY 1,2;
+COMMIT;
+SQL
+read -rp 'API base including /api without trailing slash: ' api
+for pair in RUS:1159150703 BLR:1159145133 KAZ:1159147307; do
+  country=${pair%:*}
+  city=${pair#*:}
+  curl -fsS "$api/map/artist-counts?kind=city&parentKind=country&parentId=$country" |
+    node -e 'const r=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(r.items.find(x=>x.id===process.argv[1])??"no item")' "$city"
+  curl -fsS "$api/artists?cityId=$city&limit=5"
+  curl -fsS "$api/geography/areas/city/$city/passport"
+done
+```
+
+Сравнивать одинаковые фильтры. Самара, Лида и Петропавловск могут отсутствовать в малом пилоте. Проверить также конкретный изменённый город из применённой порции. Карта исключает DEATH и DISSOLUTION. Падение числа прямых связей страны возможно при уточнении, проверить сохранение членства через родителей.
+
+### 8. Остановка и продолжение
+
+Для паузы географии сверить PID с журналом и ps. Перед возобновлением дождаться выхода старого процесса. Не запускать одновременно два пишущих CLI.
+
+```bash
+ps -p "$geo_pid" -o pid,args
+# Только для сверенного живого процесса географии
+kill -INT "$geo_pid"
+while kill -0 "$geo_pid" 2>/dev/null; do sleep 2; done
+"${geo[@]}" report "$geo_id"
+# Только при PAUSED или после подтверждённой потери процесса RUNNING
+nohup "${geo[@]}" resume "$geo_id" >>"$logs/geo.log" 2>&1 </dev/null &
+geo_pid=$!
+```
+
+После завершения либо согласованной паузы географии вернуть Release. Указать прежние пути томов и резерв. В одной сессии Bash использовать сохранённые массивы команд. После повторной остановки Release применять тот же раздел 3 и resume 11.
+
+```bash
+"${mb[@]}" release-report 11
+export MB_PG_PATHS="${PG_VOLUME:?}:${WAL_VOLUME:?}"
+export MB_RESERVE_GIB=30
+df -h -- "$PG_VOLUME" "$WAL_VOLUME"
+# Только для приостановленного №11, с исходными путями и архивом
+nohup "${mb[@]}" release-resume 11 >>"$logs/release-11.log" 2>&1 </dev/null &
+release_pid=$!
+"${mb[@]}" release-report 11
+```
+
+При отказе до массового запуска создать каталог logs командой из раздела 6 без запуска географии. Подробности и замеры в [GEOGRAPHY_ENRICHMENT.md](docs/GEOGRAPHY_ENRICHMENT.md).

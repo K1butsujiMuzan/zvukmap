@@ -6,7 +6,11 @@
 
 ### TASK-022 — **IN_PROGRESS**
 
-Этап A принят (DONE). [TASK-022B](GEOGRAPHY_ENRICHMENT.md) — **REVIEW**. TASK-021 развёрнут по подтверждению оператора. На локальном Area 4 580 проверенных пар, из них 4 388 новых относительно исходного matcher. Поставка geo-1 в data/musicbrainz/dumps/geo-022 вне Git. Build, typecheck, lint, 96 unit-тестов, повторный --check и git diff --check прошли. Artist, Selectel и Release №11 не затрагивались. Следующий шаг — ревью B до начала C.
+Этап A принят (DONE). [TASK-022B](GEOGRAPHY_ENRICHMENT.md) — **DONE**. TASK-021 развёрнут по подтверждению оператора. На локальном Area 4 580 проверенных пар, из них 4 388 новых относительно исходного matcher. Поставка geo-1 в data/musicbrainz/dumps/geo-022 вне Git. Build, typecheck, lint, 96 unit-тестов, повторный --check и git diff --check прошли. На этапе B Artist не читался.
+
+TASK-022C — **DONE**, принят по результатам ревью. [CLI mb:geo и замеры](GEOGRAPHY_ENRICHMENT.md#task-022c--p0--done). В music_map_e2e dry-run 10 000 строк нашёл 9 089 исполнителей, скорость 950 строк/с. Пилот №76 на 100 строках уточнил 18 связей, повтор №113 оставил все 27 без изменений. Прошли build, typecheck, lint, 96 unit, 94 E2E, report, локальный контрольный SQL, bash -n и git diff --check. Продакшен, Release №11 и массовая запись не затрагивались. Для обогащения на Selectel см. [порядок запуска](../README.md#task-022c-уточнение-географии-на-selectel). Для пишущего пилота и полного применения на сервере требуется согласование. TASK-022 остаётся IN_PROGRESS до завершения обогащения на Selectel и проверки фактического покрытия.
+
+По подтверждению оператора 16 декабря 2026 года на Selectel настроен и проверен CORS для `http://localhost:8080`. Health вернул HTTP 200, preflight авторизации — HTTP 204 с `Access-Control-Allow-Origin: http://localhost:8080` и `Access-Control-Allow-Credentials: true`. Авторизацию в браузере ещё предстоит проверить.
 
 ### TASK-021 — **DONE**
 
