@@ -2,18 +2,17 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { CountBar } from '@/components/ui/CatalogCharts/CatalogCharts'
+import type {
+  AnalyticsLevel,
+  AnalyticsTerritory,
+} from '@/shared/types/analytics'
 import type { ArtistFilters } from '@/shared/types/music-catalog'
 import { artistCatalogUrl } from '@/utils/artist-catalog-url'
 import { formatCount } from '@/utils/catalog-metrics'
 import { cityPassportUrl } from '@/utils/city-urls'
 
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../MusicMap/project-map'
-import {
-  territoryFilters,
-  type Territory,
-  type TerritoryLevel,
-} from './analytics-data'
-import type { AnalyticsGeography } from './Analytics'
+import { territoryFilters, type AnalyticsGeography } from './analytics-data'
 import { TerritoryToggle } from './AnalyticsControls'
 
 import styles from './Analytics.module.scss'
@@ -45,14 +44,13 @@ export function AnalyticsPanel({
 
 export function GeographyChart({
   geography,
-  regions,
 }: {
   geography: AnalyticsGeography
-  regions: readonly Territory[]
 }) {
-  const counts = new Map(regions.map(({ id, count }) => [id, count]))
-  const max = regions[0]?.count ?? 1
-  const markers = geography.regions.filter(({ id }) => counts.has(id))
+  const max = geography.regions.reduce(
+    (maximum, { count }) => Math.max(maximum, count),
+    1
+  )
 
   return (
     <>
@@ -63,8 +61,8 @@ export function GeographyChart({
         aria-label="Распределение исполнителей по регионам мира"
       >
         <path className={styles.land} d={geography.worldPath} />
-        {markers.map(({ id, path, label }) => {
-          const share = (counts.get(id) ?? 0) / max
+        {geography.regions.map(({ id, path, label, count }) => {
+          const share = count / max
           return (
             <g key={id} style={{ opacity: 0.35 + share * 0.65 }}>
               <path className={styles.highlightedRegion} d={path} />
@@ -92,11 +90,13 @@ export function TerritoryRanking({
   level,
   onLevelChange,
   filters,
+  fallback,
 }: {
-  rows: readonly Territory[]
-  level: TerritoryLevel
-  onLevelChange: (level: TerritoryLevel) => void
+  rows: readonly AnalyticsTerritory[]
+  level: AnalyticsLevel
+  onLevelChange: (level: AnalyticsLevel) => void
   filters: ArtistFilters
+  fallback?: ReactNode
 }) {
   return (
     <AnalyticsPanel
@@ -104,51 +104,57 @@ export function TerritoryRanking({
       description="По числу исполнителей в каталоге"
       action={<TerritoryToggle value={level} onChange={onLevelChange} />}
     >
-      <div className={styles.tableScroll}>
-        <table
-          className={styles.table}
-          aria-label={`Рейтинг территорий · ${level === 'city' ? 'города' : 'регионы'}`}
-        >
-          <thead>
-            <tr>
-              <th scope="col">№</th>
-              <th scope="col">{level === 'city' ? 'Город' : 'Регион'}</th>
-              <th scope="col">Исполнители</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ id, name, count, regionName }, index) => (
-              <tr key={id}>
-                <td>{index + 1}</td>
-                <th scope="row">
-                  <Link
-                    className={styles.textLink}
-                    href={
-                      level === 'city'
-                        ? cityPassportUrl(id, filters.genreId)
-                        : artistCatalogUrl({
-                            ...filters,
-                            ...territoryFilters(level, id),
-                          })
-                    }
-                  >
-                    {name}
-                  </Link>
-                  {regionName && regionName !== name && (
-                    <small>{regionName}</small>
-                  )}
-                </th>
-                <td>
-                  <div className={styles.tableMeasure}>
-                    <strong>{formatCount(count)}</strong>
-                    <CountBar value={count} max={rows[0].count} />
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {fallback ??
+        (rows.length ? (
+          <div className={styles.tableScroll}>
+            <table
+              className={styles.table}
+              aria-label={`Рейтинг территорий · ${level === 'city' ? 'города' : 'регионы'}`}
+            >
+              <thead>
+                <tr>
+                  <th scope="col">№</th>
+                  <th scope="col">{level === 'city' ? 'Город' : 'Регион'}</th>
+                  <th scope="col">Исполнители</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(({ id, name, count, regionName }, index) => (
+                  <tr key={id}>
+                    <td>{index + 1}</td>
+                    <th scope="row">
+                      <Link
+                        className={styles.textLink}
+                        href={
+                          level === 'city'
+                            ? cityPassportUrl(id, filters.genreId)
+                            : artistCatalogUrl({
+                                genreId: filters.genreId,
+                                kind: filters.kind,
+                                ...territoryFilters(level, id),
+                              })
+                        }
+                      >
+                        {name}
+                      </Link>
+                      {regionName && regionName !== name && (
+                        <small>{regionName}</small>
+                      )}
+                    </th>
+                    <td>
+                      <div className={styles.tableMeasure}>
+                        <strong>{formatCount(count)}</strong>
+                        <CountBar value={count} max={rows[0].count} />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className={styles.empty}>По выбранным фильтрам территорий нет.</p>
+        ))}
     </AnalyticsPanel>
   )
 }

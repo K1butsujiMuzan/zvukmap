@@ -3,6 +3,8 @@ import type {
   CatalogArtistPreview,
   CatalogCitySummary,
   CatalogFilterOptions,
+  CatalogGenreSummary,
+  CatalogMapCount,
   CatalogOption,
   CatalogPage,
   CatalogRegionCities,
@@ -64,6 +66,64 @@ export function getCatalogArtists(
 
 export function getCatalogOptions(signal: AbortSignal) {
   return request<CatalogFilterOptions>('filters', signal)
+}
+
+export function getAnalyticsOptions(signal: AbortSignal) {
+  return request<AnalyticsOptions>('analytics/options', signal)
+}
+
+export function getAnalyticsOverview(query: string, signal: AbortSignal) {
+  return request<AnalyticsOverview>(
+    'analytics/overview',
+    signal,
+    new URLSearchParams(query)
+  )
+}
+
+export function getAnalyticsRegionCounts(query: string, signal: AbortSignal) {
+  return request<CatalogMapCount[]>(
+    'analytics/map',
+    signal,
+    new URLSearchParams(query)
+  )
+}
+
+export function getAnalyticsRankings(
+  query: string,
+  level: AnalyticsLevel,
+  signal: AbortSignal
+) {
+  const params = new URLSearchParams(query)
+  params.set('level', level)
+  return request<AnalyticsRankings>('analytics/ranking', signal, params)
+}
+
+export function compareAnalyticsTerritories(
+  query: string,
+  level: AnalyticsLevel,
+  ids: readonly [string, string],
+  signal: AbortSignal
+) {
+  const params = new URLSearchParams(query)
+  params.set('level', level)
+  for (const id of ids) params.append('id', id)
+  return request<AnalyticsComparison>('analytics/compare', signal, params)
+}
+
+export function getGenreSummary(query: string, signal: AbortSignal) {
+  return request<CatalogGenreSummary>(
+    'genre-summary',
+    signal,
+    new URLSearchParams(query)
+  )
+}
+
+export function getGenreMapCounts(query: string, signal: AbortSignal) {
+  return request<CatalogMapCount[]>(
+    'genre-layer',
+    signal,
+    new URLSearchParams(query)
+  )
 }
 
 export function getTerritoryStats(
@@ -161,3 +221,10 @@ export function getReleaseTracks(
     pageParams(cursor)
   )
 }
+import type {
+  AnalyticsComparison,
+  AnalyticsLevel,
+  AnalyticsOptions,
+  AnalyticsOverview,
+  AnalyticsRankings,
+} from '@/shared/types/analytics'

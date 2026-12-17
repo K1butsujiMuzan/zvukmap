@@ -18,7 +18,7 @@ import type {
   ArtistLink,
   MusicGenre,
 } from '@/shared/types/music-catalog'
-import { artistProfileUrl } from '@/utils/artist-catalog-url'
+import { artistCatalogUrl, artistProfileUrl } from '@/utils/artist-catalog-url'
 import { formatTrackDuration } from '@/utils/catalog-metrics'
 
 import { ArtistArtwork } from '../../Artists/ArtistArtwork'
@@ -54,7 +54,7 @@ export function ArtistPreview({
   onBack: () => void
   onClose: () => void
   onShowCity: (city: Extract<MapPlace, { kind: 'city' }>) => void
-  onSelectGenre: (genre: MusicGenre) => void
+  onSelectGenre?: (genre: MusicGenre) => void
   loadProfile?: PreviewLoader
 }) {
   const [details, setDetails] = useState<ProfileDetails>({ status: 'loading' })
@@ -166,13 +166,19 @@ export function ArtistPreview({
           <ul className={styles.genres} aria-label="Жанры">
             {info.genres.map(({ id, name }) => (
               <li key={id}>
-                <button
-                  type="button"
-                  aria-pressed={id === filters.genreId}
-                  onClick={() => onSelectGenre({ id, name })}
-                >
-                  {name}
-                </button>
+                {onSelectGenre ? (
+                  <button
+                    type="button"
+                    aria-pressed={id === filters.genreId}
+                    onClick={() => onSelectGenre({ id, name })}
+                  >
+                    {name}
+                  </button>
+                ) : (
+                  <Link href={artistCatalogUrl({ ...filters, genreId: id })}>
+                    {name}
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

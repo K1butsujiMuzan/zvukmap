@@ -10,16 +10,16 @@ import { artistCatalogQuery } from '@/utils/artist-catalog-url'
 import { ArtistResultsList } from './ArtistResultsList'
 import styles from './MusicMap.module.scss'
 
-const previewSize = 6
-
 export function PlaceArtistResults({
   filters,
   showCity,
   onSelect,
+  limit = 6,
 }: {
   filters: ArtistFilters
   showCity: boolean
   onSelect?: (artist: CatalogArtist) => void
+  limit?: number
 }) {
   const query = artistCatalogQuery(filters).toString()
   const load = useCallback(
@@ -59,7 +59,7 @@ export function PlaceArtistResults({
       </SkeletonStatus>
     )
   }
-  const artists = page?.items.slice(0, previewSize) ?? []
+  const artists = page?.items.slice(0, limit) ?? []
 
   return artists.length ? (
     <ArtistResultsList

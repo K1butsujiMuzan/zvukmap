@@ -1,3 +1,4 @@
+import type { CatalogArtist } from '@/shared/types/live-catalog'
 import type { MapPlace } from '@/shared/types/map-place'
 import type { Artist } from '@/shared/types/music-catalog'
 import { normalizeSearch } from '@/utils/normalize-search'
@@ -8,31 +9,33 @@ type ResultBase = {
   id: string
   name: string
   context: string
-  place: MapPlace
 }
 
-export type MapSearchResult = ResultBase &
-  (
-    | { kind: 'city'; position: MapPoint }
-    | { kind: 'region'; bounds: MapBounds }
-    | { kind: 'artist'; position: MapPoint; artist: Artist }
+type PlaceSearchResult = ResultBase & { place: MapPlace } & (
+    { kind: 'city'; position: MapPoint } | { kind: 'region'; bounds: MapBounds }
   )
+
+export type MapSearchResult =
+  PlaceSearchResult | (ResultBase & { kind: 'artist'; artist: CatalogArtist })
 
 export type SearchCategory = 'all' | MapSearchResult['kind']
 
 type SearchEntry = {
-  result: MapSearchResult
+  result: PlaceSearchResult
   name: string
   searchableText: string
 }
 
-const groups = [
+const placeGroups = [
   { kind: 'city', title: 'Города' },
   { kind: 'region', title: 'Регионы' },
-  { kind: 'artist', title: 'Исполнители' },
 ] as const
 
-export const categories = [{ kind: 'all', title: 'Все' }, ...groups] as const
+export const categories = [
+  { kind: 'all', title: 'Все' },
+  ...placeGroups,
+  { kind: 'artist', title: 'Исполнители' },
+] as const
 
 export const searchSortOptions = [
   { id: 'relevance', name: 'По соответствию' },
@@ -56,7 +59,6 @@ export function makeSearchIndex(
   const regions = new Map(
     details.regions.map(({ place }) => [place.id, place.name])
   )
-  const cities = new Map(details.cities.map((city) => [city.place.id, city]))
   const matchingCities = new Set(artists.map(({ origin }) => origin.cityId))
   const matchingRegions = new Set(artists.map(({ origin }) => origin.regionId))
   const searchCities = hasFilters
@@ -66,8 +68,8 @@ export function makeSearchIndex(
     ? details.regions.filter(({ place }) => matchingRegions.has(place.id))
     : details.regions
 
-  const results: MapSearchResult[] = [
-    ...searchCities.map(({ place, position }): MapSearchResult => {
+  const results: PlaceSearchResult[] = [
+    ...searchCities.map(({ place, position }): PlaceSearchResult => {
       const region =
         place.kind === 'city' && place.regionId
           ? regions.get(place.regionId)
@@ -86,7 +88,7 @@ export function makeSearchIndex(
         position,
       }
     }),
-    ...searchRegions.map(({ place, focusBounds }): MapSearchResult => ({
+    ...searchRegions.map(({ place, focusBounds }): PlaceSearchResult => ({
       kind: 'region',
       id: place.id,
       name: place.name,
@@ -94,26 +96,6 @@ export function makeSearchIndex(
       place,
       bounds: focusBounds,
     })),
-    ...artists.flatMap((artist): MapSearchResult[] => {
-      const city = cities.get(artist.origin.cityId)
-      if (!city) {
-        return []
-      }
-
-      return [
-        {
-          kind: 'artist',
-          id: artist.id,
-          name: artist.name,
-          context: [artist.origin.cityName, artist.genres[0]?.name]
-            .filter(Boolean)
-            .join(' · '),
-          place: city.place,
-          position: city.position,
-          artist,
-        },
-      ]
-    }),
   ]
 
   return results.map((result) => ({
@@ -160,7 +142,7 @@ export function searchMap(
         : (a, b) => direction * nameOrder.compare(a.result.name, b.result.name)
     )
 
-  return groups.flatMap(({ kind, title }) => {
+  return placeGroups.flatMap(({ kind, title }) => {
     const results = matches
       .filter(({ result }) => result.kind === kind)
       .map(({ result }) => result)

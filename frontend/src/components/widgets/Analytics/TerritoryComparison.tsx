@@ -1,48 +1,47 @@
 import Link from 'next/link'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 
 import {
   CommunityChart,
   CountBar,
 } from '@/components/ui/CatalogCharts/CatalogCharts'
-import type { Artist, ArtistFilters } from '@/shared/types/music-catalog'
-import { artistCatalogUrl } from '@/utils/artist-catalog-url'
+import { SkeletonRows, SkeletonStatus } from '@/components/ui/Skeleton/Skeleton'
+import { useCatalogResource } from '@/hooks/useCatalogResource'
+import { compareAnalyticsTerritories } from '@/services/music-catalog/live-catalog-client'
+import type {
+  AnalyticsLevel,
+  AnalyticsTerritory,
+} from '@/shared/types/analytics'
+import type { ArtistFilters } from '@/shared/types/music-catalog'
 import {
-  formatCount,
-  formatShare,
-  summarizeArtists,
-} from '@/utils/catalog-metrics'
+  artistCatalogQuery,
+  artistCatalogUrl,
+} from '@/utils/artist-catalog-url'
+import { formatCount, formatShare } from '@/utils/catalog-metrics'
 import { cityPassportUrl } from '@/utils/city-urls'
-import { filterArtists } from '@/utils/filter-artists'
-
-import {
-  territoryFilters,
-  type Territory,
-  type TerritoryLevel,
-} from './analytics-data'
+import { territoryFilters } from './analytics-data'
 import { AnalyticsPanel } from './AnalyticsCharts'
 import { AnalyticsSelect, TerritoryToggle } from './AnalyticsControls'
+import { AnalyticsError } from './AnalyticsLoading'
 
 import styles from './Analytics.module.scss'
 
-function initialPair(options: readonly Territory[], firstId?: string) {
+function initialPair(options: readonly AnalyticsTerritory[], firstId?: string) {
   const first = options.find(({ id }) => id === firstId) ?? options.at(0)
   const second = options.find(({ id }) => id !== first?.id)
   return [first?.id, second?.id] as const
 }
 
 export function TerritoryComparison({
-  artists,
   territories,
   filters,
 }: {
-  artists: readonly Artist[]
-  territories: Record<TerritoryLevel, readonly Territory[]>
+  territories: Record<AnalyticsLevel, readonly AnalyticsTerritory[]>
   filters: ArtistFilters
 }) {
   const initialLevel = filters.regionId && !filters.cityId ? 'region' : 'city'
   const { genreId, kind } = filters
-  const [level, setLevel] = useState<TerritoryLevel>(initialLevel)
+  const [level, setLevel] = useState<AnalyticsLevel>(initialLevel)
   const [[firstId, secondId], setPair] = useState(() =>
     initialPair(territories[initialLevel], filters.cityId || filters.regionId)
   )
@@ -51,7 +50,7 @@ export function TerritoryComparison({
   const first = options.find(({ id }) => id === firstId)
   const second = options.find(({ id }) => id === secondId)
 
-  function changeLevel(next: TerritoryLevel) {
+  function changeLevel(next: AnalyticsLevel) {
     setLevel(next)
     setPair(
       initialPair(
@@ -124,7 +123,6 @@ export function TerritoryComparison({
             </AnalyticsPanel>
           </div>
           <ComparisonCharts
-            artists={artists}
             first={first}
             second={second}
             level={level}
@@ -143,7 +141,6 @@ export function TerritoryComparison({
 }
 
 function ComparisonCharts({
-  artists,
   first,
   second,
   level,
@@ -151,49 +148,74 @@ function ComparisonCharts({
   showShare,
   onShowShare,
 }: {
-  artists: readonly Artist[]
-  first: Territory
-  second: Territory
-  level: TerritoryLevel
+  first: AnalyticsTerritory
+  second: AnalyticsTerritory
+  level: AnalyticsLevel
   filters: ArtistFilters
   showShare: boolean
   onShowShare: (value: boolean) => void
 }) {
   const firstFilters = { ...filters, ...territoryFilters(level, first.id) }
   const secondFilters = { ...filters, ...territoryFilters(level, second.id) }
-  const one = summarizeArtists(filterArtists(artists, firstFilters))
-  const two = summarizeArtists(filterArtists(artists, secondFilters))
+  const query = artistCatalogQuery(filters).toString()
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      compareAnalyticsTerritories(query, level, [first.id, second.id], signal),
+    [query, level, first.id, second.id]
+  )
+  const { result, retry } = useCatalogResource(load)
+  if (result.status === 'loading') {
+    return (
+      <SkeletonStatus
+        className={styles.panel}
+        label="Загружаем сравнение территорий…"
+      >
+        <SkeletonRows count={6} height={35} />
+      </SkeletonStatus>
+    )
+  }
+  if (result.status === 'error') {
+    return (
+      <AnalyticsError
+        message="Не удалось загрузить сравнение территорий."
+        retry={retry}
+      />
+    )
+  }
+  const { items, genreAxis } = result.data
+  const one = items.find(({ area }) => area.id === first.id)
+  const two = items.find(({ area }) => area.id === second.id)
   const metrics = [
-    { name: 'Исполнители', one: one.total, two: two.total },
-    { name: 'Музыкальные группы', one: one.groups, two: two.groups },
-    { name: 'Сольные исполнители', one: one.solo, two: two.solo },
+    { name: 'Исполнители', one: one?.artistCount, two: two?.artistCount },
+    {
+      name: 'Музыкальные группы',
+      one: one?.artistTypes?.group,
+      two: two?.artistTypes?.group,
+    },
+    {
+      name: 'Сольные исполнители',
+      one: one?.artistTypes?.person,
+      two: two?.artistTypes?.person,
+    },
     {
       name: 'Музыкальные жанры',
-      one: one.genres.length,
-      two: two.genres.length,
+      one: one?.genres?.distinctGenreCount,
+      two: two?.genres?.distinctGenreCount,
     },
   ]
-  const firstGenres = new Map(
-    one.genres.map(({ genre, count }) => [genre.id, count])
-  )
-  const secondGenres = new Map(
-    two.genres.map(({ genre, count }) => [genre.id, count])
-  )
-  const genres = new Map(
-    [...one.genres, ...two.genres].map(({ genre }) => [genre.id, genre.name])
-  )
-  const genreRows = [...genres].map(([id, name]) => ({
+  const metric = showShare ? 'artistShare' : 'artistCount'
+  const genreRows = genreAxis.map(({ id, name }, index) => ({
+    id,
     name,
-    one: firstGenres.get(id) ?? 0,
-    two: secondGenres.get(id) ?? 0,
+    one: one?.genreSeries[index]?.[metric],
+    two: two?.genreSeries[index]?.[metric],
   }))
-  genreRows.sort(
-    (a, b) =>
-      b.one + b.two - a.one - a.two || a.name.localeCompare(b.name, 'ru')
-  )
   const genreMax = showShare
     ? 1
-    : Math.max(0, ...genreRows.flatMap((row) => [row.one, row.two]))
+    : genreRows.reduce(
+        (max, row) => Math.max(max, row.one ?? 0, row.two ?? 0),
+        0
+      )
 
   return (
     <>
@@ -231,7 +253,7 @@ function ComparisonCharts({
                   name={row.name}
                   one={row.one}
                   two={row.two}
-                  max={Math.max(row.one, row.two)}
+                  max={Math.max(row.one ?? 0, row.two ?? 0)}
                 />
               ))}
             </tbody>
@@ -282,14 +304,10 @@ function ComparisonCharts({
                 <tbody>
                   {genreRows.map((row) => (
                     <ComparisonRow
-                      key={row.name}
+                      key={row.id}
                       name={row.name}
-                      one={
-                        showShare && one.total ? row.one / one.total : row.one
-                      }
-                      two={
-                        showShare && two.total ? row.two / two.total : row.two
-                      }
+                      one={row.one}
+                      two={row.two}
                       max={genreMax}
                       showShare={showShare}
                     />
@@ -307,11 +325,27 @@ function ComparisonCharts({
           <div className={styles.communityComparison}>
             <div>
               <h3>{first.name}</h3>
-              <CommunityChart groups={one.groups} solo={one.solo} />
+              {one?.artistTypes ? (
+                <CommunityChart
+                  groups={one.artistTypes.group}
+                  solo={one.artistTypes.person}
+                  unknown={one.artistTypes.unknown}
+                />
+              ) : (
+                <p className={styles.empty}>Данные пока недоступны.</p>
+              )}
             </div>
             <div>
               <h3>{second.name}</h3>
-              <CommunityChart groups={two.groups} solo={two.solo} />
+              {two?.artistTypes ? (
+                <CommunityChart
+                  groups={two.artistTypes.group}
+                  solo={two.artistTypes.person}
+                  unknown={two.artistTypes.unknown}
+                />
+              ) : (
+                <p className={styles.empty}>Данные пока недоступны.</p>
+              )}
             </div>
           </div>
         </AnalyticsPanel>
@@ -328,26 +362,28 @@ function ComparisonRow({
   showShare = false,
 }: {
   name: string
-  one: number
-  two: number
+  one?: number | null
+  two?: number | null
   max: number
   showShare?: boolean
 }) {
   const format = showShare ? formatShare : formatCount
+  const hasOne = typeof one === 'number'
+  const hasTwo = typeof two === 'number'
 
   return (
     <tr>
       <th scope="row">{name}</th>
       <td>
         <div className={styles.tableMeasure}>
-          <strong>{format(one)}</strong>
-          <CountBar value={one} max={max} />
+          <strong>{hasOne ? format(one) : '—'}</strong>
+          {hasOne && <CountBar value={one} max={max} />}
         </div>
       </td>
       <td>
         <div className={styles.tableMeasure} data-secondary>
-          <strong>{format(two)}</strong>
-          <CountBar value={two} max={max} />
+          <strong>{hasTwo ? format(two) : '—'}</strong>
+          {hasTwo && <CountBar value={two} max={max} />}
         </div>
       </td>
     </tr>

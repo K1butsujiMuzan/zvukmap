@@ -5,13 +5,20 @@ import { readArtistFilters } from '@/utils/artist-catalog-url'
 import { getCityDirectoryPage } from './get-catalog-cities'
 import {
   CatalogApiError,
+  compareAnalyticsTerritories,
+  getAnalyticsOptions,
+  getAnalyticsOverview,
+  getAnalyticsRankings,
   getCatalogArtistPreview,
   getCatalogFilterOptions,
   getCatalogRegionCities,
   getCatalogRelease,
   getCatalogTerritoryStats,
+  getGenreMapCounts,
+  getGenreSummary,
   listArtistRecordings,
   listArtistReleases,
+  listAnalyticsMapCounts,
   listCatalogArtists,
   listCatalogCities,
   listReleaseTracks,
@@ -48,6 +55,14 @@ export async function getLiveCatalogResponse(
         return json(await getCityDirectoryPage(cursor))
       if (section === 'cities')
         return json(await listCatalogCities(readArtistFilters(params)))
+      if (section === 'genre-summary')
+        return json(await getGenreSummary(readArtistFilters(params)))
+      if (section === 'genre-layer') {
+        const level = params.get('level')
+        if (level !== 'city' && level !== 'region')
+          throw new CatalogApiError(400)
+        return json(await getGenreMapCounts(readArtistFilters(params), level))
+      }
     }
 
     if (section === 'territories') {
@@ -61,6 +76,26 @@ export async function getLiveCatalogResponse(
             await getCatalogRegionCities(id, readArtistFilters(params).genreId)
           )
         }
+      }
+    }
+
+    if (section === 'analytics' && resource.length === 2) {
+      const [, action] = resource
+      const filters = readArtistFilters(params)
+      if (action === 'options') return json(await getAnalyticsOptions())
+      if (action === 'overview')
+        return json(await getAnalyticsOverview(filters))
+      if (action === 'map')
+        return json(await listAnalyticsMapCounts(filters, 'region'))
+      if (action === 'ranking' || action === 'compare') {
+        const level = params.get('level')
+        if (level !== 'city' && level !== 'region')
+          throw new CatalogApiError(400)
+        if (action === 'ranking')
+          return json(await getAnalyticsRankings(filters, level, 8))
+        return json(
+          await compareAnalyticsTerritories(filters, level, params.getAll('id'))
+        )
       }
     }
 

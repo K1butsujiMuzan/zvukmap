@@ -9,6 +9,7 @@ import type {
   ArtistFilters,
   MusicCatalog,
 } from '@/shared/types/music-catalog'
+import { artistCatalogQuery } from '@/utils/artist-catalog-url'
 import { normalizeSearch } from '@/utils/normalize-search'
 
 import type { MapLayerSettings } from '../map-layer-settings'
@@ -24,6 +25,11 @@ import {
   searchSortOptions,
 } from './search-map'
 import type { MapSearchResult, SearchCategory, SearchSort } from './search-map'
+import {
+  ArtistSearchResults,
+  ArtistSearchSkeleton,
+  SearchResultGroup,
+} from './SearchResults'
 
 import styles from './MapSearch.module.scss'
 
@@ -75,6 +81,7 @@ export function MapSearch({
   onRetry,
 }: Props) {
   const [query, setQuery] = useState('')
+  const [artistQuery, setArtistQuery] = useState('')
   const [category, setCategory] = useState<SearchCategory>('all')
   const [sort, setSort] = useState<SearchSort>('relevance')
   const [limit, setLimit] = useState(PAGE_SIZE)
@@ -86,6 +93,9 @@ export function MapSearch({
   const searchIsVisible = activeTool === 'search' && !isHidden
   const filterCount = Object.values(filters).filter(Boolean).length
   const hasFilters = filterCount > 0
+  const showPlaces = category !== 'artist'
+  const showArtists = category === 'all' || category === 'artist'
+  const typedQuery = query.trim()
 
   useEffect(() => {
     if (searchIsVisible) {
@@ -93,12 +103,18 @@ export function MapSearch({
     }
   }, [input, searchIsVisible])
 
+  useEffect(() => {
+    if (!searchIsVisible || !showArtists) return
+    const timer = setTimeout(() => setArtistQuery(typedQuery), 250)
+    return () => clearTimeout(timer)
+  }, [searchIsVisible, showArtists, typedQuery])
+
   const index = useMemo(
     () =>
-      world && details && searchIsVisible
+      world && details && searchIsVisible && showPlaces
         ? makeSearchIndex(world, details, artists, hasFilters)
         : undefined,
-    [world, details, artists, hasFilters, searchIsVisible]
+    [world, details, artists, hasFilters, searchIsVisible, showPlaces]
   )
   const normalizedQuery = normalizeSearch(query)
   const sections = useMemo(
@@ -139,10 +155,9 @@ export function MapSearch({
     return null
   }
 
-  const resultCount = sections.reduce(
-    (total, { results }) => total + results.length,
-    0
-  )
+  const artistRequest = artistCatalogQuery(filters)
+  artistRequest.set('q', artistQuery)
+  const request = artistRequest.toString()
 
   return (
     <div className={styles.search} onKeyDown={handleEscape}>
@@ -236,6 +251,7 @@ export function MapSearch({
                   placeholder="Город, регион, исполнитель"
                   autoComplete="off"
                   spellCheck={false}
+                  maxLength={128}
                   value={query}
                   onChange={(event) => changeQuery(event.target.value)}
                 />
@@ -274,10 +290,10 @@ export function MapSearch({
                     </button>
                   ))}
                 </div>
-                {!hasError && resultCount > 0 && (
+                {!hasError && sections.length > 0 && (
                   <Select
                     className={styles.sort}
-                    label="Сортировка результатов"
+                    label="Сортировка городов и регионов"
                     options={searchSortOptions}
                     value={sort}
                     onChange={(value) => {
@@ -289,75 +305,66 @@ export function MapSearch({
               </div>
 
               <div className={styles.results} ref={resultsViewport}>
-                {hasError ? (
-                  <div className={styles.status} role="status">
-                    <p>Не удалось загрузить данные поиска.</p>
-                    <button
-                      type="button"
-                      className={styles.more}
-                      onClick={onRetry}
-                    >
-                      Повторить
-                    </button>
-                  </div>
-                ) : !index ? (
-                  <SkeletonStatus label="Загружаем данные поиска…">
-                    <SkeletonRows count={5} height={46} />
-                  </SkeletonStatus>
-                ) : normalizedQuery && !sections.length ? (
-                  <p className={styles.status} role="status">
-                    Ничего не найдено.
-                  </p>
-                ) : normalizedQuery ? (
-                  <>
-                    <span className="visually-hidden" role="status">
-                      {resultCount > 0 ? `Найдено: ${resultCount}` : ''}
-                    </span>
-                    {sections.map(({ kind, title, results }) => (
-                      <section key={kind} className={styles.resultGroup}>
-                        <h3>
-                          {title} <span>· {results.length}</span>
-                        </h3>
-                        <ul className={styles.resultList}>
-                          {results.slice(0, limit).map((result) => (
-                            <li key={result.id}>
-                              <button
-                                type="button"
-                                className={styles.result}
-                                onClick={() => onSelect(result)}
-                              >
-                                <span className={styles.resultText}>
-                                  <strong>{result.name}</strong>
-                                  {result.context && (
-                                    <small>{result.context}</small>
-                                  )}
-                                </span>
-                                <svg
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  aria-hidden="true"
-                                >
-                                  <path d="m9 6 6 6-6 6" />
-                                </svg>
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    ))}
-                    {sections.some(({ results }) => results.length > limit) && (
+                {showPlaces &&
+                  (hasError ? (
+                    <div className={styles.status} role="status">
+                      <p>Не удалось загрузить данные поиска.</p>
                       <button
                         type="button"
                         className={styles.more}
-                        onClick={() =>
-                          setLimit((current) => current + PAGE_SIZE)
-                        }
+                        onClick={onRetry}
                       >
-                        Показать ещё
+                        Повторить
                       </button>
-                    )}
-                  </>
-                ) : null}
+                    </div>
+                  ) : !index ? (
+                    <SkeletonStatus label="Загружаем данные поиска…">
+                      <SkeletonRows count={5} height={46} />
+                    </SkeletonStatus>
+                  ) : normalizedQuery && !sections.length && !showArtists ? (
+                    <p className={styles.status} role="status">
+                      Ничего не найдено.
+                    </p>
+                  ) : (
+                    <>
+                      {sections.map(({ kind, title, results }) => (
+                        <SearchResultGroup
+                          key={kind}
+                          title={title}
+                          results={results}
+                          limit={limit}
+                          onSelect={onSelect}
+                        />
+                      ))}
+                      {sections.some(
+                        ({ results }) => results.length > limit
+                      ) && (
+                        <button
+                          type="button"
+                          className={styles.more}
+                          onClick={() =>
+                            setLimit((current) => current + PAGE_SIZE)
+                          }
+                        >
+                          Показать ещё
+                        </button>
+                      )}
+                    </>
+                  ))}
+                {showArtists &&
+                  typedQuery &&
+                  (typedQuery === artistQuery ? (
+                    <ArtistSearchResults
+                      key={request}
+                      request={request}
+                      showEmpty={
+                        !showPlaces || Boolean(index && !sections.length)
+                      }
+                      onSelect={onSelect}
+                    />
+                  ) : (
+                    <ArtistSearchSkeleton />
+                  ))}
               </div>
             </>
           )}

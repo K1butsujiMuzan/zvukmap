@@ -149,10 +149,12 @@ export function CatalogFilter({
         </fieldset>
       </div>
       <div className={styles.filterFooter}>
-        <p className={styles.filterCount} role="status">
-          Исполнителей по этим условиям —{' '}
-          {filterArtists(searchMatches ?? artists, draft).length}
-        </p>
+        {!draft.genreId && (
+          <p className={styles.filterCount} role="status">
+            Исполнителей по этим условиям —{' '}
+            {filterArtists(searchMatches ?? artists, draft).length}
+          </p>
+        )}
         <div className={styles.filterActions}>
           <button type="submit" className={styles.apply}>
             Применить

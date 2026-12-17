@@ -6,6 +6,7 @@ export type AnalyticsTab = 'overview' | 'genres' | 'comparison'
 export function analyticsUrl({
   tab = 'overview',
   genreId,
+  countryCode,
   regionId,
   cityId,
   kind,
@@ -19,6 +20,7 @@ export function analyticsUrl({
     params.set('tab', tab)
   }
   if (genreId) params.set('genre', genreId)
+  if (countryCode) params.set('country', countryCode)
   if (regionId) params.set('region', regionId)
   if (cityId) params.set('city', cityId)
   if (kind) params.set('kind', kind)

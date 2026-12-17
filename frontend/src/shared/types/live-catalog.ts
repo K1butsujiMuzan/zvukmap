@@ -48,6 +48,15 @@ export type CatalogFilterOptions = {
 
 export type CatalogTerritoryKind = 'city' | 'region'
 
+export type CatalogMapCount = { id: string; count: number }
+
+export type CatalogGenreSummary = {
+  artistCount: number | null
+  cityCount: number | null
+  cities: (CatalogOption & { count: number })[]
+  hasMoreCities: boolean
+}
+
 export type CatalogTerritoryStats = {
   artistCount: number | null
   artistTypes: { group: number; person: number; unknown: number } | null
