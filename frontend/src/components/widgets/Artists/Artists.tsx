@@ -33,7 +33,7 @@ import {
 
 import { ArtistCard } from './ArtistCard'
 import { ArtistCardsSkeleton } from './ArtistCardsSkeleton'
-import { LiveCatalogFilters } from './LiveCatalogFilters'
+import { LiveCatalogFilters } from '@/components/ui/CatalogFilter/CatalogFilter'
 
 import styles from './Artists.module.scss'
 

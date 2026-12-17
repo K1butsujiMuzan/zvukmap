@@ -1,7 +1,6 @@
 import Link from 'next/link'
 import { useRef, useState } from 'react'
 
-import { getArtistPreview } from '@/services/music-catalog/live-catalog-client'
 import { catalogGenreId } from '@/shared/constants/catalog-ids'
 import type { CatalogArtist } from '@/shared/types/live-catalog'
 import type { MapPlace } from '@/shared/types/map-place'
@@ -162,7 +161,6 @@ export function PlaceResults({
           key={selectedArtist.id}
           artist={selectedArtist}
           filters={placeFilters}
-          loadProfile={getArtistPreview}
           backLabel="К списку исполнителей"
           onBack={backToArtists}
           onClose={onClose}

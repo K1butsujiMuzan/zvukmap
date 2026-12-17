@@ -14,7 +14,6 @@ import {
   getCatalogRegionCities,
   getCatalogRelease,
   getCatalogTerritoryStats,
-  getGenreMapCounts,
   getGenreSummary,
   getTourPreview,
   listArtistRecordings,
@@ -60,11 +59,14 @@ export async function getLiveCatalogResponse(
         return json(await listCatalogCities(readArtistFilters(params)))
       if (section === 'genre-summary')
         return json(await getGenreSummary(readArtistFilters(params)))
-      if (section === 'genre-layer') {
+      if (section === 'map-layer' || section === 'genre-layer') {
         const level = params.get('level')
         if (level !== 'city' && level !== 'region')
           throw new CatalogApiError(400)
-        return json(await getGenreMapCounts(readArtistFilters(params), level))
+        const filters = readArtistFilters(params)
+        if (section === 'genre-layer' && !filters.genreId)
+          throw new CatalogApiError(400)
+        return json(await listAnalyticsMapCounts(filters, level))
       }
     }
 

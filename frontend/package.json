@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:space": "node scripts/build-space.mjs",
     "start": "next start",
     "format": "prettier .. --write",
     "lint:scss": "stylelint \"**/*.scss\"",

@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 
 import { useCatalogResource } from '@/hooks/useCatalogResource'
-import { getGenreMapCounts } from '@/services/music-catalog/live-catalog-client'
+import { getMapCounts } from '@/services/music-catalog/live-catalog-client'
 import type { ArtistFilters } from '@/shared/types/music-catalog'
 import { artistCatalogQuery } from '@/utils/artist-catalog-url'
 import { hasAvailabilityFilters } from '@/utils/filter-artists'
@@ -10,19 +10,20 @@ import type { MapLayerCounts, MapLayerSettings } from './map-layer-settings'
 
 const emptyLayer: MapLayerCounts = { counts: new Map(), maximum: 0 }
 
-export function useGenreMapLayer(
+export function useMapLayer(
   filters: ArtistFilters,
-  layer: MapLayerSettings
+  layer: MapLayerSettings,
+  active = true
 ) {
   const kind = layer.metric === 'artists' ? filters.kind : layer.metric
   const hasConflict = Boolean(filters.kind && kind !== filters.kind)
-  const supported = Boolean(filters.genreId && !hasAvailabilityFilters(filters))
-  const enabled = supported && !hasConflict
+  const supported = !hasAvailabilityFilters(filters)
+  const enabled = active && supported && !hasConflict
   const params = artistCatalogQuery({ ...filters, kind })
   params.set('level', layer.level)
   const query = params.toString()
   const load = useCallback(
-    (signal: AbortSignal) => getGenreMapCounts(query, signal),
+    (signal: AbortSignal) => getMapCounts(query, signal),
     [query]
   )
   const { result, retry } = useCatalogResource(enabled ? load : undefined)
@@ -41,6 +42,7 @@ export function useGenreMapLayer(
 
   return {
     counts,
+    supported,
     isLoading: enabled && result.status === 'loading',
     hasError: enabled && result.status === 'error',
     retry,

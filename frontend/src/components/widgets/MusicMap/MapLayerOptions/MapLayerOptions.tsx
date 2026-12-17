@@ -1,11 +1,16 @@
 import { useId } from 'react'
 
-import { MAP_LEVEL_LABELS, MAP_METRICS } from '../map-layer-settings'
+import {
+  MAP_LEVEL_LABELS,
+  MAP_METRICS,
+  MAP_VISUALIZATIONS,
+} from '../map-layer-settings'
 import type { MapLayerSettings } from '../map-layer-settings'
 
 import styles from './MapLayerOptions.module.scss'
 
 const levels: readonly MapLayerSettings['level'][] = ['city', 'region']
+const visualizations = ['standard', 'heatmap'] as const
 const metrics: readonly MapLayerSettings['metric'][] = [
   'artists',
   'group',
@@ -56,10 +61,22 @@ export function MapLayerOptions({ layer, onChange }: Props) {
         </div>
       </fieldset>
 
-      <div className={styles.mode}>
-        <span>Визуализация</span>
-        <strong>Стандартная карта</strong>
-      </div>
+      <fieldset className={styles.group}>
+        <legend>Визуализация</legend>
+        <div className={styles.levels}>
+          {visualizations.map((visualization) => (
+            <label key={visualization} className={styles.option}>
+              <input
+                type="radio"
+                name={`${id}-visualization`}
+                checked={layer.visualization === visualization}
+                onChange={() => onChange({ ...layer, visualization })}
+              />
+              {MAP_VISUALIZATIONS[visualization]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
     </div>
   )
 }

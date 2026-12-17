@@ -6,7 +6,7 @@ import {
   SkeletonRows,
   SkeletonStatus,
 } from '@/components/ui/Skeleton/Skeleton'
-import { getArtistProfile } from '@/services/music-catalog/get-artist-profile'
+import { getArtistPreview } from '@/services/music-catalog/live-catalog-client'
 import { ARTIST_KIND_LABELS } from '@/shared/constants/artist-filters'
 import type {
   CatalogArtist,
@@ -33,11 +33,6 @@ type ProfileDetails =
       profile: CatalogArtistPreview & { bio?: readonly string[] }
     }
 
-type PreviewLoader = (
-  id: string,
-  signal: AbortSignal
-) => Promise<(CatalogArtistPreview & { bio?: readonly string[] }) | undefined>
-
 export function ArtistPreview({
   artist,
   filters,
@@ -46,7 +41,6 @@ export function ArtistPreview({
   onClose,
   onShowCity,
   onSelectGenre,
-  loadProfile = getArtistProfile,
 }: {
   artist: CatalogArtist
   filters: ArtistFilters
@@ -55,7 +49,6 @@ export function ArtistPreview({
   onClose: () => void
   onShowCity: (city: Extract<MapPlace, { kind: 'city' }>) => void
   onSelectGenre?: (genre: MusicGenre) => void
-  loadProfile?: PreviewLoader
 }) {
   const [details, setDetails] = useState<ProfileDetails>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -67,7 +60,7 @@ export function ArtistPreview({
 
   useEffect(() => {
     const controller = new AbortController()
-    loadProfile(artist.id, controller.signal)
+    getArtistPreview(artist.id, controller.signal)
       .then((profile) => {
         if (!controller.signal.aborted) {
           setDetails(
@@ -80,7 +73,7 @@ export function ArtistPreview({
       })
 
     return () => controller.abort()
-  }, [artist.id, attempt, loadProfile])
+  }, [artist.id, attempt])
 
   const profile = details.status === 'ready' ? details.profile : undefined
   const info = profile?.artist ?? artist

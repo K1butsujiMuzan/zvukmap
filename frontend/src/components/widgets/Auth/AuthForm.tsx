@@ -18,7 +18,6 @@ import { PAGES_CONFIG } from '@/shared/configs/pages.config'
 
 import { AuthField } from './AuthField'
 import { AuthIllustration } from './AuthIllustration'
-import { AuthProviders } from './AuthProviders'
 import styles from './Auth.module.scss'
 
 export type AuthMode = 'login' | 'register' | 'forgot' | 'reset'
@@ -60,7 +59,6 @@ export function AuthForm({
   const heading = useRef<HTMLHeadingElement>(null)
   const router = useRouter()
   const choosesPassword = mode === 'register' || mode === 'reset'
-  const hasProviders = mode === 'login' || mode === 'register'
 
   useEffect(() => {
     if (result) heading.current?.focus()
@@ -331,13 +329,6 @@ export function AuthForm({
             </button>
           </form>
 
-          {hasProviders && (
-            <AuthProviders
-              onSelect={(provider) =>
-                setNotice(`Вход через ${provider} пока недоступен.`)
-              }
-            />
-          )}
           {notice && (
             <p className={styles.notice} role="status">
               {notice}

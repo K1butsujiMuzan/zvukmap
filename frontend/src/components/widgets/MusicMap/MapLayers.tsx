@@ -1,4 +1,5 @@
 import type { ZoomTransform } from 'd3-zoom'
+import { useId } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
 
 import type { MapPlace } from '@/shared/types/map-place'
@@ -54,6 +55,8 @@ export function MapLayers({
   const { width, height } = size
   const zoomLevel = view.k / fitWorld(size)
   const isRegionLayer = layer.level === 'region'
+  const isHeatmap = layer.visualization === 'heatmap'
+  const heatId = useId()
   const maximum = layerCounts?.maximum ?? 0
   const selectedCityId = selected?.kind === 'city' ? selected.id : undefined
   const viewport: MapBounds = [
@@ -227,9 +230,13 @@ export function MapLayers({
               className={styles.region}
               d={path}
               data-region={place.id}
+              data-heat={isHeatmap && count > 0 ? true : undefined}
               style={
                 intensity > 0
-                  ? ({ '--region-intensity': `${intensity}%` } as CSSProperties)
+                  ? ({
+                      '--region-intensity': `${intensity}%`,
+                      '--region-heat': `${100 * sizeForCount(count)}%`,
+                    } as CSSProperties)
                   : undefined
               }
               {...placeControl(place)}
@@ -252,6 +259,31 @@ export function MapLayers({
           />
         )}
       </g>
+      {isHeatmap && !isRegionLayer && maximum > 0 && (
+        <g aria-hidden="true" pointerEvents="none">
+          <defs>
+            <radialGradient id={heatId}>
+              <stop stopColor="#ffba52" />
+              <stop offset=".34" stopColor="#29ccca" stopOpacity=".78" />
+              <stop offset="1" stopColor="#29ccca" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          {cities.map(({ place, count, screen: [cx, cy] }) => {
+            if (!count) return null
+            const weight = sizeForCount(count)
+            return (
+              <circle
+                key={place.id}
+                cx={cx}
+                cy={cy}
+                r={13 + 36 * weight}
+                opacity={0.28 + 0.62 * weight}
+                fill={`url(#${heatId})`}
+              />
+            )
+          })}
+        </g>
+      )}
       <g className={styles.areaLabels} aria-hidden="true">
         {areaLabels.map(({ place, screen: [x, y] }) => (
           <text
@@ -270,7 +302,8 @@ export function MapLayers({
         {cities.map(({ place, count, screen: [x, y], showName }) => {
           const description =
             !isRegionLayer && layerCounts ? countDescription(count) : undefined
-          const radius = count > 0 ? 4 + 4 * sizeForCount(count) : 2.6
+          const radius =
+            !isHeatmap && count > 0 ? 4 + 4 * sizeForCount(count) : 2.6
           return (
             <g
               key={place.id}

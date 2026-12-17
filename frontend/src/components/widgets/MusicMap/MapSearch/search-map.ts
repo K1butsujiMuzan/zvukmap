@@ -1,6 +1,6 @@
 import type { CatalogArtist } from '@/shared/types/live-catalog'
 import type { MapPlace } from '@/shared/types/map-place'
-import type { Artist } from '@/shared/types/music-catalog'
+import type { ArtistFilters } from '@/shared/types/music-catalog'
 import { normalizeSearch } from '@/utils/normalize-search'
 
 import type { MapBounds, MapPoint, World, WorldDetails } from '../project-map'
@@ -50,8 +50,9 @@ const nameOrder = new Intl.Collator('ru', { numeric: true })
 export function makeSearchIndex(
   world: World,
   details: WorldDetails,
-  artists: readonly Artist[],
-  hasFilters: boolean
+  { countryCode, regionId, cityId }: ArtistFilters,
+  matchingCities?: ReadonlyMap<string, number>,
+  matchingRegions?: ReadonlyMap<string, number>
 ): SearchEntry[] {
   const countries = new Map(
     world.countries.map(({ place }) => [place.id, place.name])
@@ -59,14 +60,21 @@ export function makeSearchIndex(
   const regions = new Map(
     details.regions.map(({ place }) => [place.id, place.name])
   )
-  const matchingCities = new Set(artists.map(({ origin }) => origin.cityId))
-  const matchingRegions = new Set(artists.map(({ origin }) => origin.regionId))
-  const searchCities = hasFilters
-    ? details.cities.filter(({ place }) => matchingCities.has(place.id))
-    : details.cities
-  const searchRegions = hasFilters
-    ? details.regions.filter(({ place }) => matchingRegions.has(place.id))
-    : details.regions
+  const city = cityId && details.cities.find(({ place }) => place.id === cityId)
+  const selectedRegion = regionId || (city ? city.place.regionId : undefined)
+  const searchCities = details.cities.filter(
+    ({ place }) =>
+      (!countryCode || place.countryCode === countryCode) &&
+      (!regionId || place.regionId === regionId) &&
+      (!cityId || place.id === cityId) &&
+      (!matchingCities || matchingCities.has(place.id))
+  )
+  const searchRegions = details.regions.filter(
+    ({ place }) =>
+      (!countryCode || place.countryCode === countryCode) &&
+      (!selectedRegion || place.id === selectedRegion) &&
+      (!matchingRegions || matchingRegions.has(place.id))
+  )
 
   const results: PlaceSearchResult[] = [
     ...searchCities.map(({ place, position }): PlaceSearchResult => {

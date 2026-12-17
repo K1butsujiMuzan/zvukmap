@@ -149,9 +149,9 @@ export function getGenreSummary(query: string, signal: AbortSignal) {
   )
 }
 
-export function getGenreMapCounts(query: string, signal: AbortSignal) {
+export function getMapCounts(query: string, signal: AbortSignal) {
   return request<CatalogMapCount[]>(
-    'genre-layer',
+    'map-layer',
     signal,
     new URLSearchParams(query)
   )

@@ -1,3 +1,5 @@
+import { cache } from 'react'
+
 import { apiUrl } from '@/services/api-url'
 import { ARTIST_AVAILABILITY_FILTERS } from '@/shared/constants/artist-filters'
 import { catalogArtistId, catalogGenreId } from '@/shared/constants/catalog-ids'
@@ -483,14 +485,6 @@ export async function getGenreSummary(
   }
 }
 
-export async function getGenreMapCounts(
-  filters: ArtistFilters,
-  level: CatalogTerritoryKind
-): Promise<CatalogMapCount[]> {
-  if (!filters.genreId) throw new CatalogApiError(400)
-  return listAnalyticsMapCounts(filters, level)
-}
-
 export async function listAnalyticsMapCounts(
   filters: ArtistFilters,
   level: CatalogTerritoryKind
@@ -900,13 +894,13 @@ export async function getCatalogRelease(
   }
 }
 
-function artistDetail(id: string) {
+const artistDetail = cache((id: string) => {
   return getApiData<ApiArtistDetail>(
     `artists/${numericId(catalogArtistId(id))}`,
     undefined,
     300
   )
-}
+})
 
 function mapArtistIdentity(entry: ApiArtistDetail) {
   const artist = mapArtist(entry)
@@ -931,6 +925,14 @@ export async function getCatalogArtistPreview(
   return {
     ...mapArtistIdentity(entry),
     tracks: tracks?.items.slice(0, 3) ?? null,
+  }
+}
+
+export async function getCatalogArtistIdentity(id: string) {
+  try {
+    return mapArtistIdentity(await artistDetail(id)).artist
+  } catch (error) {
+    if (!isNotFound(error)) throw error
   }
 }
 
