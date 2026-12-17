@@ -32,7 +32,12 @@ describe('Exact resource totals', () => {
     resources: [],
   };
 
-  it('matches every combination of omitted, positive and negative flags', async () => {
+  it.each([
+    { area: undefined, genreIds: [] },
+    { area: undefined, genreIds: ['test'] },
+    { area: { id: 10, kind: 'COUNTRY' }, genreIds: [] },
+    { area: { id: 10, kind: 'COUNTRY' }, genreIds: ['test'] },
+  ])('matches all flag combinations for %j', async ({ area, genreIds }) => {
     await db.$transaction(
       async (tx) => {
         // Shadow only this connection's tables, so global queries have a known universe.
@@ -43,61 +48,62 @@ describe('Exact resource totals', () => {
           WHEN ((id-1) & bitmask) = 0 THEN 'https://user:pass@example.org'
           WHEN kind='CONTACT' THEN 'mailto:test@example.org'
           WHEN kind='SOCIAL' THEN 'https://música.example/test'
+          WHEN id = 4 THEN 'https://[::1]:8443/music'
           ELSE 'https://example.org/music' END AS uri,
           source_code, NULL::text AS label
         FROM artist CROSS JOIN (VALUES ('MUSIC_LINK',1),('SOCIAL',2),('CONTACT',4)) kinds(kind,bitmask)
         CROSS JOIN (VALUES ('one'),('two')) sources(source_code)`;
         const flags = [undefined, false, true];
-        for (const music of flags)
-          for (const social of flags)
-            for (const contact of flags) {
-              const requested = [music, social, contact];
-              const resources: ResourceFilters = (
-                ['MUSIC_LINK', 'SOCIAL', 'CONTACT'] as const
-              ).flatMap((kind, i) => {
-                const flag = requested[i];
-                return flag === undefined ? [] : [[kind, flag] as const];
-              });
-              const filters = { ...base, resources };
-              const actual = await countPresence(
-                tx,
-                catalogCount(filters),
-                resources,
-              );
-              expect(actual).toBe(
-                2 ** requested.filter((v) => v === undefined).length,
-              );
-            }
         await tx.$executeRaw`INSERT INTO recording_artist VALUES (1),(1)`;
         await tx.$executeRaw`CREATE TEMP TABLE geo_area ON COMMIT DROP AS
           SELECT * FROM (VALUES (10,'COUNTRY',NULL::int,NULL::int),(11,'CITY',10,NULL)) g(id,kind,country_id,region_id)`;
         await tx.$executeRaw`CREATE TEMP TABLE artist_geo ON COMMIT DROP AS
           SELECT id AS artist_id, 11 AS area_id, 'BIRTH' AS kind FROM artist WHERE id <= 6
           UNION ALL SELECT 1,10,'FORMATION'`;
-        for (const area of [undefined, { id: 10, kind: 'COUNTRY' }])
-          for (const hasRecordings of flags)
-            for (const music of flags) {
-              const resources: ResourceFilters =
-                music === undefined ? [] : [['MUSIC_LINK', music]];
-              const expected = [1, 2, 3, 4, 5, 6, 7, 8].filter(
-                (id) =>
-                  (!area || id <= 6) &&
-                  (hasRecordings === undefined || id <= 4 === hasRecordings) &&
-                  (music === undefined || (id % 2 === 0) === music),
-              );
-              expect(
-                await countPresence(
-                  tx,
-                  catalogCount({ ...base, area, resources, hasRecordings }),
-                  resources,
+        await tx.$executeRaw`CREATE TEMP TABLE genre ON COMMIT DROP AS SELECT 1 AS id, 'test' AS code`;
+        await tx.$executeRaw`CREATE TEMP TABLE genre_term ON COMMIT DROP AS
+          SELECT 'one' AS source_code, 'term' AS term_key, 1 AS genre_id`;
+        await tx.$executeRaw`CREATE TEMP TABLE artist_genre ON COMMIT DROP AS
+          SELECT id AS artist_id, 'one' AS source_code, 'term' AS term_key FROM artist WHERE id % 3 <> 0`;
+        for (const hasRecordings of flags)
+          for (const [music, social, contact] of flags.flatMap((m) =>
+            flags.flatMap((s) => flags.map((c) => [m, s, c])),
+          )) {
+            const resources: ResourceFilters = (
+              ['MUSIC_LINK', 'SOCIAL', 'CONTACT'] as const
+            ).flatMap((kind, i) => {
+              const flag = [music, social, contact][i];
+              return flag === undefined ? [] : [[kind, flag] as const];
+            });
+            const expected = [1, 2, 3, 4, 5, 6, 7, 8].filter(
+              (id) =>
+                (!area || id <= 6) &&
+                (!genreIds.length || id % 3 !== 0) &&
+                (hasRecordings === undefined || id <= 4 === hasRecordings) &&
+                [music, social, contact].every(
+                  (flag, i) =>
+                    flag === undefined || Boolean((id - 1) & (1 << i)) === flag,
                 ),
-              ).toBe(expected.length);
-            }
+            );
+            expect(
+              await countPresence(
+                tx,
+                catalogCount({
+                  ...base,
+                  area,
+                  genreIds,
+                  resources,
+                  hasRecordings,
+                }),
+                resources,
+              ),
+            ).toBe(expected.length);
+          }
         const resources: ResourceFilters = [['MUSIC_LINK', true]];
         // A confirmed link and an atypical link still represent one artist.
         await tx.$executeRaw`INSERT INTO artist_resource VALUES
           (2,'MUSIC_LINK','https://example.org:8443/also','two',NULL)`;
-        for (const area of [undefined, { id: 10, kind: 'COUNTRY' }]) {
+        if (!genreIds.length) {
           expect(
             await countPresence(
               tx,

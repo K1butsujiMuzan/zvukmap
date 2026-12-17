@@ -34,27 +34,29 @@ function resourceState(kind: ResourceKind) {
     WHEN 2 THEN TRUE WHEN 1 THEN NULL ELSE FALSE END`;
 }
 
-export function resourceFiltersSql(
-  filters: ResourceFilters,
-  indexed = false,
-): Prisma.Sql {
+export function resourceFiltersSql(filters: ResourceFilters): Prisma.Sql {
   if (!filters.length) return Prisma.sql`TRUE`;
   return Prisma.join(
-    filters.map(([kind, present]) =>
-      indexed && kind !== 'CONTACT'
-        ? Prisma.sql`(
+    filters.map((filter) => resourceMatch(filter)),
+    ' AND ',
+  );
+}
+
+function resourceMatch(
+  [kind, present]: ResourceFilters[number],
+  indexed = false,
+): Prisma.Sql {
+  return indexed && kind !== 'CONTACT'
+    ? Prisma.sql`(
         CASE WHEN EXISTS (SELECT FROM artist_resource WHERE artist_id = a.id AND kind = ${kind} AND ${indexedHttps}) THEN TRUE
              WHEN EXISTS (SELECT FROM artist_resource WHERE artist_id = a.id AND kind = ${kind} AND NOT (${indexedHttps})) THEN NULL
              ELSE FALSE END
       ) = ${present}`
-        : Prisma.sql`(
+    : Prisma.sql`(
       SELECT ${resourceState(kind)}
       FROM artist_resource r
       WHERE r.artist_id = a.id AND r.kind = ${kind}
-    ) = ${present}`,
-    ),
-    ' AND ',
-  );
+    ) = ${present}`;
 }
 
 export async function publicArtistLinks<Kind extends string>(
@@ -165,32 +167,48 @@ export function presenceCount(
   // A positive global filter can start from resources (FK to artist).
   // Keep the indexed candidate set for local or otherwise selective queries.
   const required = filters.find(([, present]) => present);
+  const kinds = filters.map(([kind]) => kind);
+  const states = (primary?: ResourceKind) =>
+    Prisma.sql`ARRAY[${Prisma.join(
+      filters.map((filter) =>
+        filter[0] === primary
+          ? Prisma.sql`a.present`
+          : resourceMatch(filter, true),
+      ),
+    )}]::boolean[]`;
   const negativeMusic =
     globalWhere &&
     filters.length === 1 &&
     filters[0][0] === 'MUSIC_LINK' &&
     !required;
   const candidates = negativeMusic
-    ? Prisma.sql`SELECT a.id, CASE WHEN music.id IS NULL THEN TRUE ELSE NOT music.present END AS matched
+    ? Prisma.sql`SELECT a.id, ARRAY[CASE WHEN music.id IS NULL THEN TRUE ELSE NOT music.present END] AS states
         FROM (SELECT a.id ${from}) a LEFT JOIN (${globalResources('MUSIC_LINK')}) music USING (id)`
     : globalWhere && required
-      ? Prisma.sql`SELECT a.id, a.present AND (${resourceFiltersSql(filters.filter(([kind]) => kind !== required[0]))}) AS matched
+      ? Prisma.sql`SELECT a.id, ${states(required[0])} AS states
         FROM (${globalResources(required[0])}) a ${globalWhere}`
-      : Prisma.sql`SELECT a.id, (${resourceFiltersSql(filters, true)}) AS matched ${from}`;
-  // OFFSET 0 prevents flattening and duplicate SubPlans. Collapse definite
-  // answers into one row, retaining IDs only for undecided artists.
+      : Prisma.sql`SELECT a.id, ${states()} AS states ${from}`;
+  // Evaluate each state once. Fetch URLs only for kinds SQL could not decide.
   return Prisma.sql`
-    SELECT counts.total, counts.id, links.kind, links.uri
+    SELECT counts.total, counts.id, counts.unknown, links.kind, links.uri
     FROM (
-      SELECT count(*) FILTER (WHERE matched)::integer AS total,
-        CASE WHEN matched IS NULL THEN id END AS id
-      FROM (${candidates} OFFSET 0) evaluated
-      GROUP BY 2
+      SELECT count(*) FILTER (WHERE unknown IS NULL)::integer AS total,
+        CASE WHEN unknown IS NOT NULL THEN id END AS id, unknown
+      FROM (
+        SELECT id, CASE WHEN array_position(states, NULL) IS NOT NULL THEN
+          ARRAY(SELECT kind FROM unnest(${kinds}::text[]) WITH ORDINALITY AS k(kind, ord)
+                WHERE states[ord::integer] IS NULL)
+        END AS unknown
+        FROM (${candidates} OFFSET 0) evaluated
+        WHERE array_position(states, FALSE) IS NULL
+        OFFSET 0
+      ) unresolved
+      GROUP BY 2, 3
       OFFSET 0
     ) counts
     LEFT JOIN LATERAL (
       SELECT DISTINCT kind, uri FROM artist_resource
-      WHERE artist_id = counts.id AND kind = ANY(${filters.map(([kind]) => kind)}::text[])
+      WHERE artist_id = counts.id AND kind = ANY(counts.unknown)
     ) links ON TRUE
     ORDER BY counts.id
   `;
@@ -208,27 +226,33 @@ export async function countPresence(
   type Row = {
     total: number;
     id: number | null;
+    unknown: ResourceKind[] | null;
     kind: ResourceKind | null;
     uri: string | null;
   };
   let count = 0;
   let current: number | null = null;
+  let unknownKinds: ResourceKind[] = [];
   const published = new Set<ResourceKind>();
   const finishArtist = () => {
     if (
       current !== null &&
-      filters.every(([kind, present]) => published.has(kind) === present)
+      filters.every(
+        ([kind, present]) =>
+          !unknownKinds.includes(kind) || published.has(kind) === present,
+      )
     )
       count++;
     published.clear();
   };
   const batchSize = 512;
   const consume = (rows: Row[]) => {
-    for (const { id, total, kind, uri } of rows) {
+    for (const { id, total, unknown, kind, uri } of rows) {
       count += total;
       if (current !== id) {
         finishArtist();
         current = id;
+        unknownKinds = unknown ?? [];
       }
       if (kind && uri && !published.has(kind) && isPublicArtistLink(uri, kind))
         published.add(kind);
