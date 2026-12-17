@@ -20,6 +20,16 @@ export type CatalogPage<Item> = {
 
 export type CatalogOption = { id: string; name: string }
 
+export type CatalogCitySummary = {
+  id: string
+  name: string
+  countryCode?: string
+  countryName?: string
+  regionName?: string
+  artistCount: number
+  onMap: boolean
+}
+
 export type CatalogFilterOptions = {
   genres: CatalogOption[]
   countries: CatalogOption[]

@@ -1,6 +1,7 @@
 import type {
   CatalogArtist,
   CatalogArtistPreview,
+  CatalogCitySummary,
   CatalogFilterOptions,
   CatalogOption,
   CatalogPage,
@@ -38,6 +39,17 @@ async function request<T>(
 
 function pageParams(cursor?: string) {
   return cursor ? new URLSearchParams({ cursor }) : undefined
+}
+
+export function getCityDirectoryPage(
+  cursor: string | undefined,
+  signal: AbortSignal
+) {
+  return request<CatalogPage<CatalogCitySummary>>(
+    'city-directory',
+    signal,
+    pageParams(cursor)
+  )
 }
 
 export function getCatalogArtists(

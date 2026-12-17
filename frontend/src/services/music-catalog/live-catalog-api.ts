@@ -335,14 +335,8 @@ function toOptions(items: CatalogOption[]) {
 export async function getCatalogFilterOptions(): Promise<CatalogFilterOptions> {
   const [genres, countries, regions] = await Promise.all([
     listCatalogGenres(),
-    readDirectory<Area>(
-      'geography/areas',
-      new URLSearchParams({ kind: 'country' })
-    ),
-    readDirectory<Area>(
-      'geography/areas',
-      new URLSearchParams({ kind: 'region' })
-    ),
+    listCatalogAreas('country'),
+    listCatalogAreas('region'),
   ])
   return {
     genres: toOptions(genres),
@@ -359,6 +353,21 @@ export async function getCatalogFilterOptions(): Promise<CatalogFilterOptions> {
   }
 }
 
+export function listCatalogAreas(kind: Area['kind']) {
+  return readDirectory<Area>('geography/areas', new URLSearchParams({ kind }))
+}
+
+export function listCatalogCityCounts(cursor?: string) {
+  const params = new URLSearchParams({
+    kind: 'city',
+    limit: String(DIRECTORY_PAGE_SIZE),
+  })
+  if (cursor) params.set('cursor', cursor)
+  return getApiData<
+    CatalogPage<{ kind: Area['kind']; id: string; count: number | null }>
+  >('map/artist-counts', params, 300)
+}
+
 function listCatalogGenres() {
   return readDirectory<CatalogOption>('genres')
 }
@@ -373,10 +382,7 @@ export async function listCatalogCities({
 }: Pick<ArtistFilters, 'regionId' | 'countryCode'>) {
   const cities = await (regionId
     ? readDirectory<Area>(`geography/areas/region/${areaId(regionId)}/children`)
-    : readDirectory<Area>(
-        'geography/areas',
-        new URLSearchParams({ kind: 'city' })
-      ))
+    : listCatalogAreas('city'))
 
   return toOptions(
     cities.filter(

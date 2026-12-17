@@ -71,7 +71,7 @@
   }
 }
 
-:is(.search, .secondary, .artistLink, .location, .note, .cover) svg {
+:is(.search, .secondary, .artistLink, .location, .cover) svg {
   flex: none;
   inline-size: 18px;
   block-size: 18px;
@@ -170,11 +170,11 @@
   padding: 12px 15px;
 }
 
-.location,
-.note {
+.location {
   display: flex;
   align-items: center;
   gap: 6px;
+  margin-block-start: 4px;
   color: var(--color-text-muted);
   font-size: 13px;
   overflow-wrap: anywhere;
@@ -182,10 +182,6 @@
   svg {
     color: var(--color-accent);
   }
-}
-
-.location {
-  margin-block-start: 4px;
 }
 
 .cardLinks {

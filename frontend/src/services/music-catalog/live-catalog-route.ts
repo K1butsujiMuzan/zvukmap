@@ -2,6 +2,7 @@ import type { NextRequest } from 'next/server'
 
 import { readArtistFilters } from '@/utils/artist-catalog-url'
 
+import { getCityDirectoryPage } from './get-catalog-cities'
 import {
   CatalogApiError,
   getCatalogArtistPreview,
@@ -43,6 +44,8 @@ export async function getLiveCatalogResponse(
         )
       }
       if (section === 'filters') return json(await getCatalogFilterOptions())
+      if (section === 'city-directory')
+        return json(await getCityDirectoryPage(cursor))
       if (section === 'cities')
         return json(await listCatalogCities(readArtistFilters(params)))
     }
