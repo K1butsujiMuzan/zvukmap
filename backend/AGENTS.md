@@ -424,6 +424,16 @@ The coding agent may use read-only Git commands to inspect the repository, worki
 - Keep changes focused on the assigned task.
 - Never commit secrets or generated local artifacts.
 
+- The agent is responsible for code implementation, testing, and technical documentation.
+- Git commits, pushes, merges, and production deployments are performed by the project owner by default.
+- The agent must not access production servers without explicit authorization.
+- For deployment, provide exact commands, prerequisites, verification steps, and rollback instructions.
+- Long-running operations must support logging, checkpoints, status inspection, and safe interruption.
+- Do not actively monitor background processes unless explicitly requested.
+- Report implementation status, test results, migration requirements, and remaining risks.
+- Production changes require explicit approval.
+- Autonomous operations are allowed only when specifically authorized by the project owner.
+
 Without explicit user authorization, do not:
 
 - Stage files.

@@ -44,6 +44,8 @@
 | TASK-037 | [Лицензии Commons, конфликты и выборочный повтор фото](PHOTOS.md#task-037) | P0 | DONE | TASK-034 |
 | TASK-038 | [Диагностика дубликатов и уточнения имён в карточках](TASK-038.md) | P0 | DONE | TASK-037 |
 | TASK-039 | [Приоритетная выдача каталога](TASK-039.md) | P0 | DONE | TASK-038 |
+| TASK-040 | [Финальное развёртывание backend](TASK-040.md) | P0 | IN_PROGRESS | TASK-039 |
+| TASK-041 | [Точный подсчёт каталога](TASK-041.md) | P0 | REVIEW | TASK-032, TASK-039 |
 
 ## Status Legend
 

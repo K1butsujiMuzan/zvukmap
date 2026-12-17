@@ -11,6 +11,7 @@ import {
   type ResourceFilters,
 } from '../src/catalog/catalog-presence.js';
 import { getTestDatabaseUrl } from './e2e-database.js';
+import { catalogCards } from '../src/catalog/catalog-cards.js';
 
 describe('Exact resource totals', () => {
   let db: PrismaClient;
@@ -67,30 +68,57 @@ describe('Exact resource totals', () => {
                 2 ** requested.filter((v) => v === undefined).length,
               );
             }
+        await tx.$executeRaw`INSERT INTO recording_artist VALUES (1),(1)`;
+        await tx.$executeRaw`CREATE TEMP TABLE geo_area ON COMMIT DROP AS
+          SELECT * FROM (VALUES (10,'COUNTRY',NULL::int,NULL::int),(11,'CITY',10,NULL)) g(id,kind,country_id,region_id)`;
+        await tx.$executeRaw`CREATE TEMP TABLE artist_geo ON COMMIT DROP AS
+          SELECT id AS artist_id, 11 AS area_id, 'BIRTH' AS kind FROM artist WHERE id <= 6
+          UNION ALL SELECT 1,10,'FORMATION'`;
+        for (const area of [undefined, { id: 10, kind: 'COUNTRY' }])
+          for (const hasRecordings of flags)
+            for (const music of flags) {
+              const resources: ResourceFilters =
+                music === undefined ? [] : [['MUSIC_LINK', music]];
+              const expected = [1, 2, 3, 4, 5, 6, 7, 8].filter(
+                (id) =>
+                  (!area || id <= 6) &&
+                  (hasRecordings === undefined || id <= 4 === hasRecordings) &&
+                  (music === undefined || (id % 2 === 0) === music),
+              );
+              expect(
+                await countPresence(
+                  tx,
+                  catalogCount({ ...base, area, resources, hasRecordings }),
+                  resources,
+                ),
+              ).toBe(expected.length);
+            }
         const resources: ResourceFilters = [['MUSIC_LINK', true]];
-        for (const hasRecordings of [true, false]) {
-          expect(
-            await countPresence(
-              tx,
-              catalogCount({ ...base, resources, hasRecordings }),
-              resources,
-            ),
-          ).toBe(2);
-        }
         await tx.$executeRaw`INSERT INTO artist_resource SELECT 1,'MUSIC_LINK','https://example.org:8443/' || n,'one',NULL FROM generate_series(1,550) n`;
-        for (const city of [true, false]) {
-          expect(
-            await countPresence(
-              tx,
-              catalogCount({ ...base, resources }),
-              resources,
-              city,
-            ),
-          ).toBe(5);
-        }
+        expect(
+          await countPresence(
+            tx,
+            catalogCount({ ...base, resources }),
+            resources,
+          ),
+        ).toBe(5);
       },
       { isolationLevel: 'RepeatableRead' },
     );
+  });
+
+  it('propagates transaction expiry when loading cards after a slow page', async () => {
+    await expect(
+      db.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT 1 FROM pg_sleep(0.25)`;
+          await catalogCards(tx, [
+            { id: 1, name: 'test', kind: null, key: 'test' },
+          ]);
+        },
+        { timeout: 100 },
+      ),
+    ).rejects.toMatchObject({ code: 'P2028' });
   });
 
   it('keeps the page snapshot when a second connection publishes a resource', async () => {

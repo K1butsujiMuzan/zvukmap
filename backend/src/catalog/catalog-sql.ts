@@ -216,6 +216,26 @@ export function catalogCount(
 ) {
   const { search, area } = filters;
   const bySearch = search !== undefined && area?.kind !== 'CITY';
+  // Count each territory member once before checking credits or resources.
+  // The artist_geo FK makes a second artist lookup unnecessary.
+  if (
+    area &&
+    area.kind !== 'CITY' &&
+    search === undefined &&
+    !filters.genreIds.length &&
+    !filters.artistKinds.length &&
+    minimum === undefined &&
+    (filters.resources.length || filters.hasRecordings !== undefined)
+  ) {
+    return presenceCount(
+      Prisma.sql`FROM (
+      SELECT DISTINCT ag.artist_id AS id FROM (${territoryMembers([area.id])}) members
+      JOIN artist_geo ag ON ag.area_id = members.member_id
+      WHERE ag.kind = ANY(${mapLinkKinds}::text[])
+    ) a WHERE TRUE ${catalogFiltersSql({ ...filters, area: undefined })}`,
+      filters.resources,
+    );
+  }
   const candidates = bySearch
     ? Prisma.sql`FROM (${artistSearchMatches(search)}) matches JOIN artist a USING (id)`
     : Prisma.sql`FROM artist a`;
@@ -229,6 +249,30 @@ export function catalogCount(
     !filters.genreIds.length &&
     !filters.artistKinds.length &&
     minimum === undefined;
+  // Every credit references an artist. Count each credited artist once,
+  // including when several recordings or providers credit the same artist.
+  if (global && filters.hasRecordings !== undefined) {
+    const credited = Prisma.sql`SELECT DISTINCT artist_id AS id FROM recording_artist`;
+    if (!filters.resources.length) {
+      const universe = filters.hasRecordings
+        ? Prisma.empty
+        : Prisma.sql`(SELECT count(*) FROM artist) -`;
+      return Prisma.sql`SELECT (${universe} count(*))::integer AS total FROM (${credited}) credits`;
+    }
+    // Positive filters already supply unique candidate IDs. Stop at
+    // the first credit instead of grouping the whole credit table again.
+    if (filters.resources.some(([, present]) => present)) {
+      return presenceCount(
+        Prisma.sql`${candidates} ${where}`,
+        filters.resources,
+        Prisma.sql`WHERE TRUE ${orderedCatalogFiltersSql(filters)}`,
+      );
+    }
+    const source = filters.hasRecordings
+      ? Prisma.sql`FROM (${credited}) a`
+      : Prisma.sql`FROM artist a LEFT JOIN (${credited}) c ON c.id = a.id WHERE c.id IS NULL`;
+    return presenceCount(source, filters.resources, Prisma.empty);
+  }
   return presenceCount(
     Prisma.sql`${candidates} ${where}`,
     filters.resources,

@@ -207,6 +207,15 @@ describe('Catalog priority (PostgreSQL)', () => {
           }
           expect(cursor).toBeUndefined();
           expect(received).toEqual(expected);
+          const filtered = await service.list({
+            ...query,
+            hasRecordings: 'false',
+            hasMusicLinks: 'false',
+          });
+          expect(filtered.totalCount).toBe(8);
+          expect(filtered.items.map(({ id }) => id)).toEqual(
+            expected.slice(0, 2),
+          );
           const first = await service.list({
             ...query,
             q: undefined,

@@ -128,7 +128,10 @@ export async function catalogCards(
 ): Promise<CatalogListArtist[]> {
   if (!artists.length) return [];
   const ids = artists.map(({ id }) => id);
-  const [cards, clarifications, images, links] = await Promise.all([
+  // Keep the raw query out of Prisma's mixed batch. After transaction
+  // expiry the batch can return a non-row result instead of rejecting here.
+  const links = await publicArtistLinks(tx, ids, catalogLinkKinds);
+  const [cards, clarifications, images] = await Promise.all([
     catalogFacts(tx, artists),
     tx.artist.findMany({
       where: { id: { in: ids } },
@@ -139,7 +142,6 @@ export async function catalogCards(
       select: { artistId: true, uri: true, ...attributionSelect },
       orderBy: [{ artistId: 'asc' }, { sourceCode: 'asc' }, { uri: 'asc' }],
     }),
-    publicArtistLinks(tx, ids, catalogLinkKinds),
   ]);
   const disambiguations = new Map(
     clarifications.map(({ id, disambiguation }) => [id, disambiguation]),

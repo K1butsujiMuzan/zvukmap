@@ -118,7 +118,6 @@ export class ToursService {
               tx,
               partnerCount(city.id, filters),
               resources,
-              true,
             )
           : undefined;
       return {

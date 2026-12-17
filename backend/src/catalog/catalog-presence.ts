@@ -34,11 +34,20 @@ function resourceState(kind: ResourceKind) {
     WHEN 2 THEN TRUE WHEN 1 THEN NULL ELSE FALSE END`;
 }
 
-export function resourceFiltersSql(filters: ResourceFilters): Prisma.Sql {
+export function resourceFiltersSql(
+  filters: ResourceFilters,
+  indexed = false,
+): Prisma.Sql {
   if (!filters.length) return Prisma.sql`TRUE`;
   return Prisma.join(
-    filters.map(
-      ([kind, present]) => Prisma.sql`(
+    filters.map(([kind, present]) =>
+      indexed && kind !== 'CONTACT'
+        ? Prisma.sql`(
+        CASE WHEN EXISTS (SELECT FROM artist_resource WHERE artist_id = a.id AND kind = ${kind} AND ${indexedHttps}) THEN TRUE
+             WHEN EXISTS (SELECT FROM artist_resource WHERE artist_id = a.id AND kind = ${kind} AND NOT (${indexedHttps})) THEN NULL
+             ELSE FALSE END
+      ) = ${present}`
+        : Prisma.sql`(
       SELECT ${resourceState(kind)}
       FROM artist_resource r
       WHERE r.artist_id = a.id AND r.kind = ${kind}
@@ -155,11 +164,18 @@ export function presenceCount(
   // A positive global filter can start from resources (FK to artist).
   // Keep the indexed candidate set for local or otherwise selective queries.
   const required = filters.find(([, present]) => present);
-  const candidates =
-    globalWhere && required
+  const negativeMusic =
+    globalWhere &&
+    filters.length === 1 &&
+    filters[0][0] === 'MUSIC_LINK' &&
+    !required;
+  const candidates = negativeMusic
+    ? Prisma.sql`SELECT a.id, CASE WHEN music.id IS NULL THEN TRUE ELSE NOT music.present END AS matched
+        FROM (SELECT a.id ${from}) a LEFT JOIN (${globalResources('MUSIC_LINK')}) music USING (id)`
+    : globalWhere && required
       ? Prisma.sql`SELECT a.id, a.present AND (${resourceFiltersSql(filters.filter(([kind]) => kind !== required[0]))}) AS matched
         FROM (${globalResources(required[0])}) a ${globalWhere}`
-      : Prisma.sql`SELECT a.id, (${resourceFiltersSql(filters)}) AS matched ${from}`;
+      : Prisma.sql`SELECT a.id, (${resourceFiltersSql(filters, true)}) AS matched ${from}`;
   // OFFSET 0 prevents flattening and duplicate SubPlans. Collapse definite
   // answers into one row, retaining IDs only for undecided artists.
   return Prisma.sql`
@@ -183,7 +199,6 @@ export async function countPresence(
   tx: Prisma.TransactionClient,
   sql: Prisma.Sql,
   filters: ResourceFilters,
-  city = false,
 ): Promise<number> {
   if (!filters.length) {
     const [row] = await tx.$queryRaw<{ total: number }[]>(sql);
@@ -218,18 +233,7 @@ export async function countPresence(
         published.add(kind);
     }
   };
-  // DECLARE CURSOR disables parallel plans. Most music links can be
-  // classified in SQL, leaving a single aggregate row.
-  if (city || (filters.length === 1 && filters[0][0] === 'MUSIC_LINK')) {
-    const rows = await tx.$queryRaw<Row[]>(
-      Prisma.sql`${sql} LIMIT ${batchSize + 1}`,
-    );
-    if (rows.length <= batchSize) {
-      consume(rows);
-      finishArtist();
-      return count;
-    }
-  }
+  // Stream once even when many atypical URLs require Node validation.
   await tx.$executeRaw(
     Prisma.sql`DECLARE presence_links NO SCROLL CURSOR FOR ${sql}`,
   );

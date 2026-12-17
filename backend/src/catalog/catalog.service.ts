@@ -251,7 +251,6 @@ export class CatalogService {
                   tx,
                   catalogCount(filters, metric, minimum),
                   resources,
-                  area?.kind === 'CITY',
                 )
             : undefined;
         return {
