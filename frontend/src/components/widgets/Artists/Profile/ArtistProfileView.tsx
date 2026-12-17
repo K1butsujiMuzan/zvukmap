@@ -102,10 +102,15 @@ export function ArtistProfileView({
         ← К исполнителям
       </Link>
       <header className={styles.hero}>
-        <ArtistArtwork imageUrl={artist.imageUrl} className={styles.heroArt} />
+        <ArtistArtwork
+          imageUrl={artist.imageUrl}
+          attribution={artist.imageAttribution}
+          className={styles.heroArt}
+        />
         <div className={styles.heroInfo}>
           <p className={styles.muted}>
             {artist.kind ? ARTIST_KIND_LABELS[artist.kind] : 'Исполнитель'}
+            {artist.disambiguation && ` · ${artist.disambiguation}`}
           </p>
           <h1 className={styles.artistName}>{artist.name}</h1>
           {location && (

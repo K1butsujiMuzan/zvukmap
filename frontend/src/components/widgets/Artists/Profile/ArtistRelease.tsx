@@ -32,13 +32,14 @@ export function ArtistRelease({
   ...props
 }: ReleaseProps & { groupId: string }) {
   const { artistId, backUrl } = props
+  const includeGroup = !props.knownRelease
   const [release, setRelease] = useState<CatalogRelease>()
   const [error, setError] = useState<'missing' | 'unavailable'>()
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
-    getRelease(artistId, groupId, controller.signal)
+    getRelease(artistId, groupId, includeGroup, controller.signal)
       .then(setRelease)
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
@@ -50,7 +51,7 @@ export function ArtistRelease({
         }
       })
     return () => controller.abort()
-  }, [artistId, groupId, attempt])
+  }, [artistId, groupId, includeGroup, attempt])
 
   if (release) return <Edition release={release} {...props} />
 

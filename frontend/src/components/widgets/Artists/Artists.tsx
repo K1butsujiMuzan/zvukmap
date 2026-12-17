@@ -75,16 +75,10 @@ export function Artists() {
 function ArtistCatalog() {
   const params = useSearchParams()
   const urlFilters = readArtistFilters(params)
-  const filters = {
+  const filters: ArtistFilters = {
+    ...urlFilters,
     genreId: catalogGenreId(urlFilters.genreId),
-    countryCode: urlFilters.countryCode,
-    regionId: urlFilters.regionId,
-    cityId: urlFilters.cityId,
-    kind: urlFilters.kind,
   }
-  const hasAvailabilityFilters = ARTIST_AVAILABILITY_FILTERS.some(
-    ({ key }) => urlFilters[key]
-  )
   const [options, setOptions] = useState<CatalogFilterOptions>()
   const [optionsError, setOptionsError] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -217,11 +211,6 @@ function ArtistCatalog() {
           </button>
         </div>
       )}
-      {hasAvailabilityFilters && (
-        <p className={styles.note}>
-          Фильтры по наличию композиций, ссылок и контактов пока недоступны.
-        </p>
-      )}
 
       <div className={styles.layout} data-filters-open={isFilterOpen}>
         {isFilterOpen && (
@@ -317,6 +306,7 @@ function CatalogResults({
       key: 'kind',
       label: ARTIST_KIND_OPTIONS.find(({ id }) => id === filters.kind)?.name,
     },
+    ...ARTIST_AVAILABILITY_FILTERS.filter(({ key }) => filters[key]),
   ].filter(({ label }) => Boolean(label))
 
   return (

@@ -8,9 +8,19 @@ import type {
 import type { MapPlace } from './map-place'
 
 export type CatalogArtist = Omit<Artist, 'kind' | 'origin'> & {
+  disambiguation?: string
+  imageAttribution?: CatalogImageAttribution
   kind?: ArtistKind
   origin?: Partial<Artist['origin']> & { areaName?: string }
   musicLinks?: Artist['socialLinks']
+}
+
+export type CatalogImageAttribution = {
+  author: string
+  filePageUrl: string
+  licenseName: string
+  licenseUrl: string
+  attributionText: string
 }
 
 export type CatalogPage<Item> = {

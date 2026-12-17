@@ -72,7 +72,11 @@ export async function getLiveCatalogResponse(
       if (resource.length === 3 && media === 'release-groups')
         return json(await listArtistReleases(artistId, cursor))
       if (resource.length === 4 && media === 'release-group') {
-        const release = await getCatalogRelease(artistId, releaseId)
+        const release = await getCatalogRelease(
+          artistId,
+          releaseId,
+          params.get('includeGroup') === '1'
+        )
         if (release) return json(release)
       }
       if (resource.length === 5 && media === 'releases' && part === 'tracks') {

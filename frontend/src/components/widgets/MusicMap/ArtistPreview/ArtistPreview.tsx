@@ -84,6 +84,7 @@ export function ArtistPreview({
 
   const profile = details.status === 'ready' ? details.profile : undefined
   const info = profile?.artist ?? artist
+  const disambiguation = info.disambiguation ?? artist.disambiguation
   const profileUrl = artistProfileUrl(artist.id, filters)
   const tracksUrl = artistProfileUrl(artist.id, filters, 'tracks')
   const biography = profile?.bio?.[0]
@@ -132,10 +133,15 @@ export function ArtistPreview({
         </button>
       </header>
 
-      <ArtistArtwork imageUrl={info.imageUrl} className={styles.cover} />
+      <ArtistArtwork
+        imageUrl={info.imageUrl}
+        attribution={info.imageAttribution}
+        className={styles.cover}
+      />
       <div className={styles.identity}>
         <p className={mapStyles.placeKind}>
           {info.kind ? ARTIST_KIND_LABELS[info.kind] : 'Исполнитель'}
+          {disambiguation && ` · ${disambiguation}`}
         </p>
         <h1 className={mapStyles.placeName}>{info.name}</h1>
         {city ? (

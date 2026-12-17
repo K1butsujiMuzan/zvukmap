@@ -139,11 +139,13 @@ export function getReleases(
 export function getRelease(
   artistId: string,
   groupId: string,
+  includeGroup: boolean,
   signal: AbortSignal
 ) {
   return request<CatalogRelease>(
     `artists/${encodeURIComponent(artistId)}/release-group/${encodeURIComponent(groupId)}`,
-    signal
+    signal,
+    includeGroup ? new URLSearchParams({ includeGroup: '1' }) : undefined
   )
 }
 

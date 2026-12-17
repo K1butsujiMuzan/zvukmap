@@ -1,9 +1,11 @@
 import { apiUrl } from '@/services/api-url'
+import { ARTIST_AVAILABILITY_FILTERS } from '@/shared/constants/artist-filters'
 import { catalogArtistId, catalogGenreId } from '@/shared/constants/catalog-ids'
 import type {
   CatalogArtist,
   CatalogArtistPreview,
   CatalogFilterOptions,
+  CatalogImageAttribution,
   CatalogOption,
   CatalogPage,
   CatalogProfile,
@@ -64,8 +66,11 @@ type RelatedArea = {
 type ApiArtist = CatalogOption & {
   kind: 'PERSON' | 'GROUP' | null
   imageUrl?: string | null
+  imageAttribution?: CatalogImageAttribution | null
+  disambiguation?: string | null
   genres: CatalogOption[]
   geography: RelatedArea[]
+  links: ApiLink[]
 }
 
 type ApiLink = {
@@ -77,10 +82,9 @@ type ApiLink = {
 type ApiArtistDetail = ApiArtist & {
   aliases: { name: string }[]
   activeFromYear: number | null
-  images: { uri: string }[]
+  images: { uri: string; attribution?: CatalogImageAttribution | null }[]
   members: CatalogOption[]
   groups: CatalogOption[]
-  links: ApiLink[]
 }
 
 type ApiRecording = {
@@ -99,6 +103,7 @@ type ApiReleaseGroup = {
   title: string
   kind: 'ALBUM' | 'EP' | 'SINGLE' | 'OTHER' | null
   firstReleaseYear: number | null
+  cover?: { imageUrl: string; sourceUrl: string } | null
 }
 
 type ApiEdition = {
@@ -169,6 +174,15 @@ function safeLink(uri?: string | null, allowContact = false) {
   }
 }
 
+function imageAttribution(attribution?: CatalogImageAttribution | null) {
+  if (!attribution) return
+  const filePageUrl = safeLink(attribution.filePageUrl)
+  const licenseUrl = safeLink(attribution.licenseUrl)
+  if (filePageUrl && licenseUrl) {
+    return { ...attribution, filePageUrl, licenseUrl }
+  }
+}
+
 const activeAreaTypes = new Set([
   'BIRTH',
   'FORMATION',
@@ -202,10 +216,13 @@ function mapArtist(
       )?.area
     : byKind('region')
   const area = city ?? region ?? byKind('country')
+  const musicLinks = linksOfType(entry.links, 'MUSIC_LINK')
+  const imageUrl = safeLink(entry.imageUrl)
 
   return {
     id: entry.id,
     name: entry.name,
+    disambiguation: entry.disambiguation?.trim() || undefined,
     kind:
       entry.kind === 'GROUP'
         ? 'group'
@@ -213,7 +230,16 @@ function mapArtist(
           ? 'solo'
           : undefined,
     genres: entry.genres,
-    imageUrl: safeLink(entry.imageUrl),
+    imageUrl,
+    imageAttribution: imageUrl
+      ? imageAttribution(entry.imageAttribution)
+      : undefined,
+    listenUrl: musicLinks[0]?.url,
+    listenLabel: musicLinks[0]?.label,
+    musicLinks,
+    profileUrl: linksOfType(entry.links, 'OFFICIAL_SITE')[0]?.url,
+    socialLinks: linksOfType(entry.links, 'SOCIAL'),
+    professionalContacts: linksOfType(entry.links, 'CONTACT'),
     origin: area
       ? {
           cityId: city?.id,
@@ -284,7 +310,6 @@ export async function listCatalogArtists(
 ) {
   const params = new URLSearchParams({
     limit: String(CATALOG_PAGE_SIZE),
-    sort: 'name',
   })
   const genreId = catalogGenreId(filters.genreId)
   if (genreId) params.set('genreIds', genreId)
@@ -293,6 +318,9 @@ export async function listCatalogArtists(
   if (filters.cityId) params.set('cityId', filters.cityId)
   if (filters.kind)
     params.set('artistKinds', filters.kind === 'group' ? 'GROUP' : 'PERSON')
+  for (const { key, apiParam } of ARTIST_AVAILABILITY_FILTERS) {
+    if (filters[key]) params.set(apiParam, 'true')
+  }
   if (query.trim()) params.set('q', query.trim().slice(0, 128))
   if (cursor) params.set('cursor', cursor)
 
@@ -490,6 +518,23 @@ const releaseKinds = {
   OTHER: 'other',
 } as const
 
+function mapReleaseGroup({
+  id,
+  title,
+  kind,
+  firstReleaseYear,
+  cover,
+}: ApiReleaseGroup): MusicRelease {
+  return {
+    id,
+    title,
+    type: kind ? releaseKinds[kind] : 'other',
+    year: firstReleaseYear ?? undefined,
+    imageUrl: safeLink(cover?.imageUrl),
+    sourceUrl: safeLink(cover?.sourceUrl),
+  }
+}
+
 export async function listArtistReleases(
   id: string,
   cursor?: string
@@ -500,12 +545,7 @@ export async function listArtistReleases(
     300
   )
   return {
-    items: page.items.map(({ id, title, kind, firstReleaseYear }) => ({
-      id,
-      title,
-      type: kind ? releaseKinds[kind] : 'other',
-      year: firstReleaseYear ?? undefined,
-    })),
+    items: page.items.map(mapReleaseGroup),
     nextCursor: page.nextCursor,
   }
 }
@@ -538,31 +578,55 @@ export async function listReleaseTracks(
   }
 }
 
+async function findReleaseGroup(artistId: string, groupId: string) {
+  const params = new URLSearchParams({ limit: '100' })
+  const cursors = new Set<string>()
+  for (;;) {
+    const { items, nextCursor } = await getApiData<
+      CatalogPage<ApiReleaseGroup>
+    >(`artists/${artistId}/release-groups`, params, 300)
+    const group = items.find(({ id }) => id === groupId)
+    if (group) return mapReleaseGroup(group)
+    if (!nextCursor || cursors.has(nextCursor)) return
+    cursors.add(nextCursor)
+    params.set('cursor', nextCursor)
+  }
+}
+
 export async function getCatalogRelease(
   id: string,
-  groupId: string
+  groupId: string,
+  includeGroup: boolean
 ): Promise<CatalogRelease | null> {
+  const artistId = numericId(id)
   const params = new URLSearchParams({
     releaseGroupId: numericId(groupId),
     limit: '1',
   })
   const { items } = await getApiData<CatalogPage<ApiEdition>>(
-    `artists/${numericId(id)}/releases`,
+    `artists/${artistId}/releases`,
     params,
     300
   )
   const edition = items[0]
   if (!edition) return null
+  const [tracks, group] = await Promise.all([
+    listReleaseTracks(artistId, edition.id),
+    includeGroup
+      ? findReleaseGroup(artistId, groupId).catch(() => undefined)
+      : undefined,
+  ])
 
   return {
     release: {
       id: groupId,
       title: edition.title,
       type: 'other',
-      year: edition.releaseYear ?? undefined,
+      ...group,
+      year: group?.year ?? edition.releaseYear ?? undefined,
     },
     editionId: edition.id,
-    tracks: await listReleaseTracks(id, edition.id),
+    tracks,
   }
 }
 
@@ -575,18 +639,16 @@ function artistDetail(id: string) {
 }
 
 function mapArtistIdentity(entry: ApiArtistDetail) {
-  const musicLinks = linksOfType(entry.links, 'MUSIC_LINK')
+  const artist = mapArtist(entry)
+  for (const image of entry.images) {
+    const url = safeLink(image.uri)
+    if (!url) continue
+    artist.imageUrl = url
+    artist.imageAttribution = imageAttribution(image.attribution)
+    break
+  }
   return {
-    artist: {
-      ...mapArtist(entry),
-      imageUrl: entry.images.map(({ uri }) => safeLink(uri)).find(Boolean),
-      listenUrl: musicLinks[0]?.url,
-      listenLabel: musicLinks[0]?.label,
-      musicLinks,
-      profileUrl: linksOfType(entry.links, 'OFFICIAL_SITE')[0]?.url,
-      socialLinks: linksOfType(entry.links, 'SOCIAL'),
-      professionalContacts: linksOfType(entry.links, 'CONTACT'),
-    },
+    artist,
     foundedYear: entry.activeFromYear ?? undefined,
   }
 }

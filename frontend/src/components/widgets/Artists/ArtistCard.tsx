@@ -18,14 +18,22 @@ export function ArtistCard({
   const Heading = compact ? 'h3' : 'h2'
   const { origin } = artist
   const location = origin?.cityName ?? origin?.areaName ?? origin?.regionName
+  const artistLabel = artist.disambiguation
+    ? `${artist.name} (${artist.disambiguation})`
+    : artist.name
 
   return (
     <article className={styles.card} data-compact={compact || undefined}>
-      <ArtistArtwork imageUrl={artist.imageUrl} className={styles.cover} />
+      <ArtistArtwork
+        imageUrl={artist.imageUrl}
+        attribution={artist.imageAttribution}
+        className={styles.cover}
+      />
       <div className={styles.cardBody}>
         <Heading className={styles.name}>{artist.name}</Heading>
         <p className={styles.artistType}>
           {artist.kind ? ARTIST_KIND_LABELS[artist.kind] : 'Исполнитель'}
+          {artist.disambiguation && ` · ${artist.disambiguation}`}
         </p>
         {location && (
           <p className={styles.origin}>
@@ -50,7 +58,7 @@ export function ArtistCard({
                 href={artist.listenUrl}
                 target="_blank"
                 rel="noreferrer"
-                aria-label={`Слушать «${artist.name}»`}
+                aria-label={`Слушать «${artistLabel}»`}
                 title="Слушать"
               >
                 ▶
@@ -63,7 +71,7 @@ export function ArtistCard({
                 href={url}
                 target="_blank"
                 rel="noreferrer"
-                aria-label={`${artist.name} в ${label}`}
+                aria-label={`${artistLabel} в ${label}`}
                 title={label}
               >
                 {label === 'Telegram' ? 'TG' : label}
@@ -74,7 +82,7 @@ export function ArtistCard({
             <Link
               className={styles.profileLink}
               href={href}
-              aria-label={`Открыть профиль «${artist.name}»`}
+              aria-label={`Открыть профиль «${artistLabel}»`}
             >
               Открыть профиль →
             </Link>

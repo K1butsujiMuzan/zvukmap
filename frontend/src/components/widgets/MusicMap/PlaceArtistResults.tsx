@@ -3,7 +3,6 @@ import { useCallback } from 'react'
 import { Skeleton, SkeletonStatus } from '@/components/ui/Skeleton/Skeleton'
 import { useCatalogPages } from '@/hooks/useCatalogPages'
 import { getCatalogArtists } from '@/services/music-catalog/live-catalog-client'
-import { ARTIST_AVAILABILITY_FILTERS } from '@/shared/constants/artist-filters'
 import type { CatalogArtist } from '@/shared/types/live-catalog'
 import type { ArtistFilters } from '@/shared/types/music-catalog'
 import { artistCatalogQuery } from '@/utils/artist-catalog-url'
@@ -62,24 +61,14 @@ export function PlaceArtistResults({
   }
   const artists = page?.items.slice(0, previewSize) ?? []
 
-  return (
-    <>
-      {ARTIST_AVAILABILITY_FILTERS.some(({ key }) => filters[key]) && (
-        <p className={styles.empty}>
-          Условия по наличию композиций, ссылок и контактов пока недоступны для
-          этих результатов.
-        </p>
-      )}
-      {artists.length ? (
-        <ArtistResultsList
-          artists={artists}
-          filters={filters}
-          showCity={showCity}
-          onSelect={onSelect}
-        />
-      ) : (
-        <p className={styles.empty}>По выбранным условиям исполнителей нет.</p>
-      )}
-    </>
+  return artists.length ? (
+    <ArtistResultsList
+      artists={artists}
+      filters={filters}
+      showCity={showCity}
+      onSelect={onSelect}
+    />
+  ) : (
+    <p className={styles.empty}>По выбранным условиям исполнителей нет.</p>
   )
 }

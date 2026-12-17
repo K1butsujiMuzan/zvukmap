@@ -48,6 +48,7 @@ export function ArtistResultsList<Performer extends CatalogArtist>({
                   ? (artist.origin?.cityName ?? artist.origin?.areaName)
                   : undefined,
                 kind,
+                artist.disambiguation,
                 artist.genres[0]?.name,
               ]
                 .filter(Boolean)

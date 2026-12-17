@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react'
 
 import { FilterSelect } from '@/components/ui/CatalogFilter/CatalogFilter'
 import { getCatalogCities } from '@/services/music-catalog/live-catalog-client'
-import { ARTIST_KIND_OPTIONS } from '@/shared/constants/artist-filters'
+import {
+  ARTIST_AVAILABILITY_FILTERS,
+  ARTIST_KIND_OPTIONS,
+} from '@/shared/constants/artist-filters'
 import type {
   CatalogFilterOptions,
   CatalogOption,
@@ -98,6 +101,21 @@ export function LiveCatalogFilters({
           value={draft.kind}
           onChange={(kind) => setDraft({ ...draft, kind })}
         />
+        <fieldset className={styles.filterFields}>
+          <legend>Доступность информации</legend>
+          {ARTIST_AVAILABILITY_FILTERS.map(({ key, label }) => (
+            <label key={key} className={styles.filterOption}>
+              <input
+                type="checkbox"
+                checked={Boolean(draft[key])}
+                onChange={(event) =>
+                  setDraft({ ...draft, [key]: event.target.checked })
+                }
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
       </div>
       <div className={styles.filterFooter}>
         <div className={styles.filterActions}>
