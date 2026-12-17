@@ -94,6 +94,18 @@ describe('Exact resource totals', () => {
               ).toBe(expected.length);
             }
         const resources: ResourceFilters = [['MUSIC_LINK', true]];
+        // A confirmed link and an atypical link still represent one artist.
+        await tx.$executeRaw`INSERT INTO artist_resource VALUES
+          (2,'MUSIC_LINK','https://example.org:8443/also','two',NULL)`;
+        for (const area of [undefined, { id: 10, kind: 'COUNTRY' }]) {
+          expect(
+            await countPresence(
+              tx,
+              catalogCount({ ...base, area, resources, hasRecordings: true }),
+              resources,
+            ),
+          ).toBe(2);
+        }
         await tx.$executeRaw`INSERT INTO artist_resource SELECT 1,'MUSIC_LINK','https://example.org:8443/' || n,'one',NULL FROM generate_series(1,550) n`;
         expect(
           await countPresence(

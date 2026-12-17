@@ -144,6 +144,7 @@ function globalResources(kind: ResourceKind) {
     return Prisma.sql`SELECT r.artist_id AS id, ${resourceState(kind)} AS present
       FROM artist_resource r WHERE r.kind = ${kind} GROUP BY r.artist_id`;
   // Ordinary links win over uncertain links for the same artist.
+  // Probe the credit index in artist order, not hash aggregate output order.
   return Prisma.sql`
     SELECT artist_id AS id, bool_or(present) AS present FROM (
       SELECT DISTINCT artist_id, TRUE AS present FROM artist_resource
@@ -151,7 +152,7 @@ function globalResources(kind: ResourceKind) {
       UNION ALL
       SELECT DISTINCT artist_id, NULL::boolean AS present FROM artist_resource
         WHERE kind = ${kind} AND NOT (${indexedHttps})
-    ) links GROUP BY artist_id`;
+    ) links GROUP BY artist_id ORDER BY artist_id`;
 }
 
 export function presenceCount(

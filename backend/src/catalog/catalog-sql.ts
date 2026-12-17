@@ -230,8 +230,12 @@ export function catalogCount(
     return presenceCount(
       Prisma.sql`FROM (
       SELECT DISTINCT ag.artist_id AS id FROM (${territoryMembers([area.id])}) members
-      JOIN artist_geo ag ON ag.area_id = members.member_id
-      WHERE ag.kind = ANY(${mapLinkKinds}::text[])
+      CROSS JOIN LATERAL (
+        SELECT artist_id FROM artist_geo
+        WHERE area_id = members.member_id AND kind = ANY(${mapLinkKinds}::text[])
+        OFFSET 0
+      ) ag
+      ORDER BY ag.artist_id
     ) a WHERE TRUE ${catalogFiltersSql({ ...filters, area: undefined })}`,
       filters.resources,
     );
