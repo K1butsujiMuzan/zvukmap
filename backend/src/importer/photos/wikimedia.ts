@@ -337,7 +337,23 @@ export class Wikimedia {
       ' } ?item wikibase:statements ?count . OPTIONAL { ?item p:P434 ?s . ?s ps:P434 ?mbid ; wikibase:rank ?r . FILTER(?r != wikibase:DeprecatedRank) } OPTIONAL { ?item p:P18 ?p . ?p ps:P18 ?image ; wikibase:rank ?rank . FILTER(?rank != wikibase:DeprecatedRank) } }';
     return facts(await this.get('sparql', { query }));
   }
-  async photos(names: string[]) {
+  async confirmsDepiction(id: string, name: string) {
+    if (!isPhotoName(name)) return false;
+    const body = await this.get('commons', {
+      action: 'query',
+      list: 'search',
+      srnamespace: '6',
+      srlimit: '10',
+      srsearch: 'haswbstatement:P180=' + qid.parse(id),
+    });
+    const result = z
+      .object({
+        query: z.object({ search: z.array(z.object({ title: z.string() })) }),
+      })
+      .parse(body);
+    return result.query.search.some((row) => row.title === 'File:' + name);
+  }
+  async photos(names: string[], smallCards: ReadonlySet<string> = new Set()) {
     const result = new Map<string, ReturnType<typeof photo>>();
     // Keep titles under the GET request length limit even for non-ASCII names.
     for (let i = 0; i < names.length;) {
@@ -379,7 +395,7 @@ export class Wikimedia {
           )
         )
           throw Error('THUMBNAIL_ERROR');
-        result.set(name, photo(page));
+        result.set(name, photo(page, smallCards.has(name)));
       }
     }
     return result;

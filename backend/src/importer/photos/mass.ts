@@ -52,7 +52,7 @@ async function load(db: Tx, runId: number) {
   };
 }
 
-async function current(db: Tx, items: Item[]) {
+export async function current(db: Tx, items: Item[]) {
   const artistId = { in: items.map((r) => r.id) };
   const existing = await db.artistResource.findMany({
     where: { artistId, kind: 'IMAGE' },

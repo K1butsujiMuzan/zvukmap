@@ -31,6 +31,35 @@ const page = (
     },
   ],
 });
+it('accepts only matching official deed links and preserves attribution checks', () => {
+  const cc = 'https://creativecommons.org/';
+  const url = cc + 'licenses/by-sa/3.0/nl/deed.en';
+  expect(photo(page('CC BY-SA 3.0 nl', url)).data?.rightsRef).toBe(
+    cc + 'licenses/by-sa/3.0/nl/',
+  );
+  expect(
+    photo(
+      page('CC0', 'http://creativecommons.org/publicdomain/zero/1.0/deed.en'),
+    ).data?.rightsRef,
+  ).toBe(cc + 'publicdomain/zero/1.0/');
+  expect(photo(page('CC BY-SA 3.0 nl', url, '')).data).toBeUndefined();
+  for (const bad of [
+    url + '?x',
+    url + '.html',
+    url.replace('.org', '.org.example'),
+    url.replace('3.0', '4.0'),
+  ])
+    expect(photo(page('CC BY-SA 3.0 nl', bad)).reason).toBe('license');
+});
+it('uses original pixels for a reviewed small card only', () => {
+  const file = page();
+  const url = 'https://upload.wikimedia.org/wikipedia/commons/a/aa/a.jpg';
+  Object.assign(file.imageinfo[0], { width: 367, height: 300, url });
+  expect(photo(file).data).toBeUndefined();
+  expect(photo(file, true).data?.uri).toBe(url);
+  Object.assign(file.imageinfo[0], { url: 'https://example.org/a.jpg' });
+  expect(photo(file, true).data).toBeUndefined();
+});
 it('requires a one-to-one relationship in both directions', () => {
   const links = new Links();
   links.add('a', 'Q1');

@@ -7,9 +7,10 @@ const pageSchema = z.object({
     .array(
       z.object({
         thumburl: z.string(),
+        url: z.string().optional(),
         thumbwidth: z.number().min(500).max(1600),
         descriptionurl: z.string(),
-        width: z.number().min(500),
+        width: z.number().min(256),
         height: z.number().positive(),
         mime: z.enum(['image/jpeg', 'image/webp', 'image/png']),
         extmetadata: z.record(z.string(), z.object({ value: z.unknown() })),
@@ -84,12 +85,13 @@ function license(name: string, raw: string) {
   } else return null;
   const canonical = 'https://creativecommons.org/' + path + '/';
   if (!raw && path.startsWith('publicdomain/')) return canonical;
-  return raw.replace(/^http:/, 'https:').replace(/\/?$/, '/') === canonical
-    ? canonical
-    : null;
+  const normalized = raw
+    .replace(/^http:/, 'https:')
+    .replace(/\/deed\.en\/?$/, '/');
+  return normalized.replace(/\/?$/, '/') === canonical ? canonical : null;
 }
 
-export function photo(page: unknown) {
+export function photo(page: unknown, smallCard = false) {
   const result = pageSchema.safeParse(page);
   if (!result.success) return { reason: 'missing_thumbnail' } as const;
   const {
@@ -97,7 +99,11 @@ export function photo(page: unknown) {
     imageinfo: [info],
   } = result.data;
   const get = (key: string) => info.extmetadata[key]?.value;
-  const uri = safeLink(info.thumburl),
+  if (info.width < 500 && (!smallCard || info.height < 256))
+    return { reason: 'missing_thumbnail' } as const;
+  const uri = safeLink(
+      info.thumbwidth > info.width ? (info.url ?? '') : info.thumburl,
+    ),
     filePageUrl = safeLink(info.descriptionurl);
   if (
     !(
