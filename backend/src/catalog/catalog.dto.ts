@@ -273,6 +273,14 @@ export class CatalogArtist {
 
 export class CatalogListArtist extends CatalogArtist {
   @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Source-provided clarification of the artist name, if known.',
+    example: 'King of Pop',
+  })
+  disambiguation!: string | null;
+
+  @ApiProperty({
     type: [CatalogLink],
     maxItems: catalogLinkLimit * catalogLinkKinds.length,
     description:

@@ -159,6 +159,7 @@ GET /api/artists?countryCode=RUS&regionId=RU-MOW&cityId=1159151585&limit=100
     {
       "id": "123",
       "name": "Artist name",
+      "disambiguation": null,
       "kind": null,
       "imageUrl": null,
       "imageAttribution": null,
@@ -177,6 +178,8 @@ GET /api/artists?countryCode=RUS&regionId=RU-MOW&cityId=1159151585&limit=100
 ```
 
 `id` — локальный строковый ID, совместимый с `GET /api/artists/:artistId/geography`. Поля `imageUrl` и `imageAttribution` выбираются из одной записи IMAGE. Хранится внешний URL. Без фото оба значения null. У старых изображений без полного набора полей атрибуция может быть null.
+
+`disambiguation` — обязательное поле карточки со значением `string | null`. Показывайте строку как уточнение рядом с именем, если она есть. Для идентификации карточек используйте `id`.
 
 **Frontend обязан при показе изображения с атрибуцией** вывести автора, текст атрибуции, ссылку на страницу файла и название лицензии со ссылкой. Ссылки из кредита следует сохранять. Выводить текст безопасно без интерпретации HTML. Если выполнить условия нельзя, изображение не показывать. Общая структура imageAttribution и images[].attribution — null или объект с пятью строками `author`, `filePageUrl`, `licenseName`, `licenseUrl` и `attributionText`.
 

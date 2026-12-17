@@ -1643,6 +1643,11 @@ describe('HTTP and authentication (e2e)', () => {
         .map(({ id }) => id)
         .sort((a, b) => a - b)
         .map(String);
+      const clarifiedId = ids.at(-1);
+      await prisma.artist.update({
+        where: { id: Number(clarifiedId) },
+        data: { disambiguation: 'A different artist' },
+      });
       for (const limit of [50, 100]) {
         const page = await request(server)
           .get(url)
@@ -1655,6 +1660,7 @@ describe('HTTP and authentication (e2e)', () => {
           id: ids[0],
           name,
           kind: null,
+          disambiguation: null,
           imageUrl: null,
           imageAttribution: null,
           genres: [],
@@ -1675,6 +1681,12 @@ describe('HTTP and authentication (e2e)', () => {
           ids.slice(limit),
         );
         expect(next.body.nextCursor).toBeNull();
+        expect(next.body.items).toContainEqual(
+          expect.objectContaining({
+            id: clarifiedId,
+            disambiguation: 'A different artist',
+          }),
+        );
       }
 
       const artistId = Number(ids[0]);
@@ -1755,6 +1767,12 @@ describe('HTTP and authentication (e2e)', () => {
     expect(
       operation.responses['200'].content['application/json'].schema.$ref,
     ).toBe('#/components/schemas/CatalogResponse');
+    const card = docs.body.components.schemas.CatalogListArtist;
+    expect(card.required).toContain('disambiguation');
+    expect(card.properties.disambiguation).toMatchObject({
+      type: 'string',
+      nullable: true,
+    });
     expect(
       operation.parameters.map(({ name }: { name: string }) => name).sort(),
     ).toEqual([

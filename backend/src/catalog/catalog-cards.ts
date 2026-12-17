@@ -128,8 +128,12 @@ export async function catalogCards(
 ): Promise<CatalogListArtist[]> {
   if (!artists.length) return [];
   const ids = artists.map(({ id }) => id);
-  const [cards, images, links] = await Promise.all([
+  const [cards, clarifications, images, links] = await Promise.all([
     catalogFacts(tx, artists),
+    tx.artist.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, disambiguation: true },
+    }),
     tx.artistResource.findMany({
       where: { artistId: { in: ids }, kind: 'IMAGE' },
       select: { artistId: true, uri: true, ...attributionSelect },
@@ -137,16 +141,21 @@ export async function catalogCards(
     }),
     publicArtistLinks(tx, ids, catalogLinkKinds),
   ]);
+  const disambiguations = new Map(
+    clarifications.map(({ id, disambiguation }) => [id, disambiguation]),
+  );
   const selected = new Map<string, (typeof images)[number]>();
   for (const image of images) {
     const id = String(image.artistId);
     if (!selected.has(id) && isPublicHttps(image.uri)) selected.set(id, image);
   }
   return cards.map((card) => {
+    const artistId = Number(card.id);
     const image = selected.get(card.id);
-    const artistLinks = links.get(Number(card.id)) ?? [];
+    const artistLinks = links.get(artistId) ?? [];
     return {
       ...card,
+      disambiguation: disambiguations.get(artistId) ?? null,
       imageUrl: image?.uri ?? null,
       imageAttribution: image ? attribution(image) : null,
       links: catalogLinkKinds.flatMap((kind) =>

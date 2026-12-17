@@ -36,6 +36,7 @@ export class CatalogController {
               kind: 'GROUP',
               imageUrl: null,
               imageAttribution: null,
+              disambiguation: null,
               genres: [],
               geography: [],
               popularity: [],
