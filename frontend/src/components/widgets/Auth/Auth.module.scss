@@ -289,58 +289,6 @@
   }
 }
 
-.providers {
-  display: grid;
-  gap: clamp(14px, 2.5vw, 22px);
-}
-
-.divider {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--color-text-muted);
-  font-size: 13px;
-  white-space: nowrap;
-
-  &::before,
-  &::after {
-    flex: 1;
-    block-size: 1px;
-    background: var(--color-text-muted);
-    content: '';
-  }
-}
-
-.providerButtons {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-
-  button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-block-size: 47px;
-    padding: 7px;
-    border: 1px solid var(--color-text);
-    border-radius: 9px;
-    background: transparent;
-    font-weight: 680;
-    transition-property: border-color, background-color;
-
-    &:hover {
-      border-color: var(--color-accent);
-      background: var(--color-surface-raised);
-    }
-  }
-
-  svg {
-    inline-size: 21px;
-    block-size: 21px;
-  }
-}
-
 .links {
   display: grid;
   gap: 10px;

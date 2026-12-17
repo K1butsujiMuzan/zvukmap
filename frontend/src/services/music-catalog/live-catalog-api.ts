@@ -1,9 +1,22 @@
+import { cache } from 'react'
+
 import { apiUrl } from '@/services/api-url'
+import { ARTIST_AVAILABILITY_FILTERS } from '@/shared/constants/artist-filters'
 import { catalogArtistId, catalogGenreId } from '@/shared/constants/catalog-ids'
+import type {
+  AnalyticsComparison,
+  AnalyticsOptions,
+  AnalyticsOverview,
+  AnalyticsRankings,
+  AnalyticsTerritory,
+} from '@/shared/types/analytics'
 import type {
   CatalogArtist,
   CatalogArtistPreview,
   CatalogFilterOptions,
+  CatalogGenreSummary,
+  CatalogImageAttribution,
+  CatalogMapCount,
   CatalogOption,
   CatalogPage,
   CatalogProfile,
@@ -18,6 +31,9 @@ import type {
   MusicRelease,
   MusicTrack,
 } from '@/shared/types/music-catalog'
+import type { TourPartner, TourStop } from '@/shared/types/tours'
+import { hasAvailabilityFilters } from '@/utils/filter-artists'
+import { MAX_TOUR_STOPS } from '@/utils/tour-url'
 
 const CATALOG_PAGE_SIZE = 12
 const MEDIA_PAGE_SIZE = 16
@@ -64,8 +80,11 @@ type RelatedArea = {
 type ApiArtist = CatalogOption & {
   kind: 'PERSON' | 'GROUP' | null
   imageUrl?: string | null
+  imageAttribution?: CatalogImageAttribution | null
+  disambiguation?: string | null
   genres: CatalogOption[]
   geography: RelatedArea[]
+  links: ApiLink[]
 }
 
 type ApiLink = {
@@ -77,10 +96,9 @@ type ApiLink = {
 type ApiArtistDetail = ApiArtist & {
   aliases: { name: string }[]
   activeFromYear: number | null
-  images: { uri: string }[]
+  images: { uri: string; attribution?: CatalogImageAttribution | null }[]
   members: CatalogOption[]
   groups: CatalogOption[]
-  links: ApiLink[]
 }
 
 type ApiRecording = {
@@ -99,6 +117,7 @@ type ApiReleaseGroup = {
   title: string
   kind: 'ALBUM' | 'EP' | 'SINGLE' | 'OTHER' | null
   firstReleaseYear: number | null
+  cover?: { imageUrl: string; sourceUrl: string } | null
 }
 
 type ApiEdition = {
@@ -125,12 +144,17 @@ export class CatalogApiError extends Error {
 async function getApiData<T>(
   path: string,
   params = new URLSearchParams(),
-  revalidate?: number
+  revalidate?: number,
+  body?: string
 ) {
   const url = apiUrl(`/api/${path}`)
   url.search = params.toString()
   const response = await fetch(url, {
-    headers: { Accept: 'application/json' },
+    headers: {
+      Accept: 'application/json',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(body ? { method: 'POST', body } : {}),
     signal: AbortSignal.timeout(12_000),
     ...(revalidate ? { next: { revalidate } } : { cache: 'no-store' }),
   })
@@ -169,6 +193,15 @@ function safeLink(uri?: string | null, allowContact = false) {
   }
 }
 
+function imageAttribution(attribution?: CatalogImageAttribution | null) {
+  if (!attribution) return
+  const filePageUrl = safeLink(attribution.filePageUrl)
+  const licenseUrl = safeLink(attribution.licenseUrl)
+  if (filePageUrl && licenseUrl) {
+    return { ...attribution, filePageUrl, licenseUrl }
+  }
+}
+
 const activeAreaTypes = new Set([
   'BIRTH',
   'FORMATION',
@@ -202,10 +235,13 @@ function mapArtist(
       )?.area
     : byKind('region')
   const area = city ?? region ?? byKind('country')
+  const musicLinks = linksOfType(entry.links, 'MUSIC_LINK')
+  const imageUrl = safeLink(entry.imageUrl)
 
   return {
     id: entry.id,
     name: entry.name,
+    disambiguation: entry.disambiguation?.trim() || undefined,
     kind:
       entry.kind === 'GROUP'
         ? 'group'
@@ -213,7 +249,16 @@ function mapArtist(
           ? 'solo'
           : undefined,
     genres: entry.genres,
-    imageUrl: safeLink(entry.imageUrl),
+    imageUrl,
+    imageAttribution: imageUrl
+      ? imageAttribution(entry.imageAttribution)
+      : undefined,
+    listenUrl: musicLinks[0]?.url,
+    listenLabel: musicLinks[0]?.label,
+    musicLinks,
+    profileUrl: linksOfType(entry.links, 'OFFICIAL_SITE')[0]?.url,
+    socialLinks: linksOfType(entry.links, 'SOCIAL'),
+    professionalContacts: linksOfType(entry.links, 'CONTACT'),
     origin: area
       ? {
           cityId: city?.id,
@@ -284,7 +329,6 @@ export async function listCatalogArtists(
 ) {
   const params = new URLSearchParams({
     limit: String(CATALOG_PAGE_SIZE),
-    sort: 'name',
   })
   const genreId = catalogGenreId(filters.genreId)
   if (genreId) params.set('genreIds', genreId)
@@ -293,6 +337,9 @@ export async function listCatalogArtists(
   if (filters.cityId) params.set('cityId', filters.cityId)
   if (filters.kind)
     params.set('artistKinds', filters.kind === 'group' ? 'GROUP' : 'PERSON')
+  for (const { key, apiParam } of ARTIST_AVAILABILITY_FILTERS) {
+    if (filters[key]) params.set(apiParam, 'true')
+  }
   if (query.trim()) params.set('q', query.trim().slice(0, 128))
   if (cursor) params.set('cursor', cursor)
 
@@ -305,7 +352,8 @@ export async function listCatalogArtists(
 
 async function readDirectory<Item>(
   path: string,
-  params = new URLSearchParams()
+  params = new URLSearchParams(),
+  revalidate = 3600
 ) {
   const results: Item[] = []
   const cursors = new Set<string>()
@@ -314,7 +362,7 @@ async function readDirectory<Item>(
     const { items, nextCursor } = await getApiData<CatalogPage<Item>>(
       path,
       params,
-      3600
+      revalidate
     )
     results.push(...items)
     if (!nextCursor) return results
@@ -322,6 +370,146 @@ async function readDirectory<Item>(
     cursors.add(nextCursor)
     params.set('cursor', nextCursor)
   }
+}
+
+function analyticsParams(filters: ArtistFilters) {
+  if (hasAvailabilityFilters(filters)) throw new CatalogApiError(400)
+  const params = new URLSearchParams()
+  const genreId = catalogGenreId(filters.genreId)
+  if (genreId) params.set('genreIds', genreId)
+  if (filters.kind)
+    params.set('artistKinds', filters.kind === 'group' ? 'GROUP' : 'PERSON')
+  return params
+}
+
+function parentScope(
+  params: URLSearchParams,
+  filters: ArtistFilters,
+  level: CatalogTerritoryKind
+) {
+  if (filters.regionId && level === 'city') {
+    params.set('parentKind', 'region')
+    params.set('parentId', filters.regionId)
+  } else if (filters.countryCode) {
+    params.set('parentKind', 'country')
+    params.set('parentId', filters.countryCode)
+  }
+}
+
+export function getAnalyticsOverview(filters: ArtistFilters) {
+  const params = analyticsParams(filters)
+  if (filters.cityId) {
+    params.set('areaKind', 'city')
+    params.set('areaId', filters.cityId)
+  } else if (filters.regionId) {
+    params.set('areaKind', 'region')
+    params.set('areaId', filters.regionId)
+  } else if (filters.countryCode) {
+    params.set('areaKind', 'country')
+    params.set('areaId', filters.countryCode)
+  }
+  return getApiData<AnalyticsOverview>('analytics/overview', params, 300)
+}
+
+export async function getAnalyticsRankings(
+  filters: ArtistFilters,
+  level: CatalogTerritoryKind,
+  limit: number,
+  overviewRequest?: Promise<AnalyticsOverview>
+): Promise<AnalyticsRankings> {
+  if (filters.cityId || (filters.regionId && level === 'region')) {
+    const [overview, area] = await Promise.all([
+      overviewRequest ?? getAnalyticsOverview(filters),
+      getScopedRankingArea(filters, level),
+    ])
+    return {
+      items:
+        area && overview.artistCount
+          ? [{ area, artistCount: overview.artistCount }]
+          : [],
+      hasMore: false,
+    }
+  }
+  const params = analyticsParams(filters)
+  params.set('kind', level)
+  params.set('limit', String(limit))
+  parentScope(params, filters, level)
+  return getApiData<AnalyticsRankings>('analytics/rankings', params, 300)
+}
+
+async function getScopedRankingArea(
+  filters: ArtistFilters,
+  level: CatalogTerritoryKind
+) {
+  const city = filters.cityId
+    ? (await getCatalogCityPassport(filters.cityId))?.area
+    : undefined
+  if (level === 'city') return city && { id: city.id, name: city.name }
+  const regionId = city?.regionId ?? filters.regionId
+  if (regionId) {
+    const { area } = await readTerritoryPassport('region', regionId)
+    return { id: area.id, name: area.name }
+  }
+}
+
+export function compareAnalyticsTerritories(
+  filters: ArtistFilters,
+  level: CatalogTerritoryKind,
+  ids: string[]
+) {
+  if (ids.length !== 2 || ids[0] === ids[1]) throw new CatalogApiError(400)
+  const params = analyticsParams(filters)
+  params.set('kind', level)
+  for (const id of ids) params.append('ids', id)
+  return getApiData<AnalyticsComparison>('analytics/compare', params, 300)
+}
+
+export async function getGenreSummary(
+  filters: ArtistFilters
+): Promise<CatalogGenreSummary> {
+  if (!filters.genreId) throw new CatalogApiError(400)
+  const overviewRequest = getAnalyticsOverview(filters)
+  const [overview, ranking] = await Promise.all([
+    overviewRequest,
+    getAnalyticsRankings(filters, 'city', 50, overviewRequest),
+  ])
+  return {
+    artistCount: overview.artistCount,
+    cityCount: overview.geography?.cities ?? null,
+    cities: ranking.items.map(({ area, artistCount }) => ({
+      id: area.id,
+      name: area.name,
+      count: artistCount,
+    })),
+    hasMoreCities: ranking.hasMore,
+  }
+}
+
+export async function listAnalyticsMapCounts(
+  filters: ArtistFilters,
+  level: CatalogTerritoryKind
+): Promise<CatalogMapCount[]> {
+  const params = analyticsParams(filters)
+  if (filters.cityId || (filters.regionId && level === 'region')) {
+    const { artistCount } = await getAnalyticsOverview(filters)
+    if (!artistCount) return []
+    const city = filters.cityId
+    const id =
+      level === 'city'
+        ? city
+        : city
+          ? (await getCatalogCityPassport(city))?.area.regionId
+          : filters.regionId
+    return id ? [{ id, count: artistCount }] : []
+  }
+  params.set('kind', level)
+  parentScope(params, filters, level)
+  const counts = await readDirectory<{ id: string; count: number | null }>(
+    'map/artist-counts',
+    params,
+    300
+  )
+  return counts.flatMap(({ id, count }) => (count ? [{ id, count }] : []))
 }
 
 function byOptionName(a: CatalogOption, b: CatalogOption) {
@@ -332,17 +520,54 @@ function toOptions(items: CatalogOption[]) {
   return items.map(({ id, name }) => ({ id, name })).sort(byOptionName)
 }
 
+export async function getAnalyticsOptions(): Promise<AnalyticsOptions> {
+  const [genres, regions, cities, regionCounts, cityCounts] = await Promise.all(
+    [
+      listCatalogGenres(),
+      listCatalogAreas('region'),
+      listCatalogAreas('city'),
+      listAnalyticsMapCounts({}, 'region'),
+      listAnalyticsMapCounts({}, 'city'),
+    ]
+  )
+  const regionNames = new Map(regions.map(({ id, name }) => [id, name]))
+  function territoryOptions(
+    areas: Area[],
+    counts: CatalogMapCount[]
+  ): AnalyticsTerritory[] {
+    const byId = new Map(areas.map((area) => [area.id, area]))
+    return counts
+      .flatMap(({ id, count }) => {
+        const area = byId.get(id)
+        if (!area) return []
+        const regionId = area.regionId ?? undefined
+        return [
+          {
+            id,
+            name: area.name,
+            countryCode: area.countryCode ?? undefined,
+            regionId,
+            regionName: regionId ? regionNames.get(regionId) : undefined,
+            count,
+          },
+        ]
+      })
+      .sort((a, b) => b.count - a.count || byOptionName(a, b))
+  }
+  return {
+    genres: toOptions(genres),
+    territories: {
+      city: territoryOptions(cities, cityCounts),
+      region: territoryOptions(regions, regionCounts),
+    },
+  }
+}
+
 export async function getCatalogFilterOptions(): Promise<CatalogFilterOptions> {
   const [genres, countries, regions] = await Promise.all([
     listCatalogGenres(),
-    readDirectory<Area>(
-      'geography/areas',
-      new URLSearchParams({ kind: 'country' })
-    ),
-    readDirectory<Area>(
-      'geography/areas',
-      new URLSearchParams({ kind: 'region' })
-    ),
+    listCatalogAreas('country'),
+    listCatalogAreas('region'),
   ])
   return {
     genres: toOptions(genres),
@@ -359,8 +584,84 @@ export async function getCatalogFilterOptions(): Promise<CatalogFilterOptions> {
   }
 }
 
+export function listCatalogAreas(kind: Area['kind']) {
+  return readDirectory<Area>('geography/areas', new URLSearchParams({ kind }))
+}
+
+export function listCatalogCityCounts(cursor?: string) {
+  const params = new URLSearchParams({
+    kind: 'city',
+    limit: String(DIRECTORY_PAGE_SIZE),
+  })
+  if (cursor) params.set('cursor', cursor)
+  return getApiData<
+    CatalogPage<{ kind: Area['kind']; id: string; count: number | null }>
+  >('map/artist-counts', params, 300)
+}
+
 function listCatalogGenres() {
   return readDirectory<CatalogOption>('genres')
+}
+
+export async function listTourGenres() {
+  return toOptions(await listCatalogGenres())
+}
+
+type TourPreview = {
+  stops: {
+    area: { id: string; name: string; coordinates: TourStop['coordinates'] }
+    artistCount: number | null
+  }[]
+}
+
+export async function getTourPreview(ids: string[]): Promise<TourStop[]> {
+  if (!ids.length || ids.length > MAX_TOUR_STOPS) throw new CatalogApiError(400)
+  ids.forEach(areaId)
+  const { stops } = await getApiData<TourPreview>(
+    'tours/preview',
+    undefined,
+    undefined,
+    JSON.stringify({ cityIds: ids })
+  )
+  return stops.map(({ area, artistCount }) => ({ ...area, artistCount }))
+}
+
+type ApiTourPartner = Pick<
+  ApiArtist,
+  'id' | 'name' | 'kind' | 'genres' | 'links'
+> &
+  Pick<TourPartner, 'cityMatch'>
+
+export async function listTourPartners(
+  cityId: string,
+  filters: ArtistFilters,
+  query: string,
+  cursor?: string
+): Promise<CatalogPage<TourPartner>> {
+  const params = analyticsParams({
+    genreId: filters.genreId,
+    kind: filters.kind,
+  })
+  params.set('limit', filters.hasSocialLinks ? '50' : '12')
+  if (filters.hasProfessionalContacts) params.set('hasContacts', 'true')
+  if (query.trim()) params.set('q', query.trim().slice(0, 128))
+  if (cursor) params.set('cursor', cursor)
+  const page = await getApiData<CatalogPage<ApiTourPartner>>(
+    `tours/cities/${areaId(cityId)}/partners`,
+    params
+  )
+  return {
+    items: page.items
+      .map((entry) => ({
+        ...mapArtist({ ...entry, geography: [] }),
+        cityMatch: entry.cityMatch,
+      }))
+      .filter(
+        ({ socialLinks }) =>
+          !filters.hasSocialLinks || Boolean(socialLinks?.length)
+      ),
+    nextCursor: page.nextCursor,
+  }
 }
 
 export async function findCatalogGenre(id: string) {
@@ -373,10 +674,7 @@ export async function listCatalogCities({
 }: Pick<ArtistFilters, 'regionId' | 'countryCode'>) {
   const cities = await (regionId
     ? readDirectory<Area>(`geography/areas/region/${areaId(regionId)}/children`)
-    : readDirectory<Area>(
-        'geography/areas',
-        new URLSearchParams({ kind: 'city' })
-      ))
+    : listCatalogAreas('city'))
 
   return toOptions(
     cities.filter(
@@ -484,6 +782,23 @@ const releaseKinds = {
   OTHER: 'other',
 } as const
 
+function mapReleaseGroup({
+  id,
+  title,
+  kind,
+  firstReleaseYear,
+  cover,
+}: ApiReleaseGroup): MusicRelease {
+  return {
+    id,
+    title,
+    type: kind ? releaseKinds[kind] : 'other',
+    year: firstReleaseYear ?? undefined,
+    imageUrl: safeLink(cover?.imageUrl),
+    sourceUrl: safeLink(cover?.sourceUrl),
+  }
+}
+
 export async function listArtistReleases(
   id: string,
   cursor?: string
@@ -494,12 +809,7 @@ export async function listArtistReleases(
     300
   )
   return {
-    items: page.items.map(({ id, title, kind, firstReleaseYear }) => ({
-      id,
-      title,
-      type: kind ? releaseKinds[kind] : 'other',
-      year: firstReleaseYear ?? undefined,
-    })),
+    items: page.items.map(mapReleaseGroup),
     nextCursor: page.nextCursor,
   }
 }
@@ -532,55 +842,77 @@ export async function listReleaseTracks(
   }
 }
 
+async function findReleaseGroup(artistId: string, groupId: string) {
+  const params = new URLSearchParams({ limit: '100' })
+  const cursors = new Set<string>()
+  for (;;) {
+    const { items, nextCursor } = await getApiData<
+      CatalogPage<ApiReleaseGroup>
+    >(`artists/${artistId}/release-groups`, params, 300)
+    const group = items.find(({ id }) => id === groupId)
+    if (group) return mapReleaseGroup(group)
+    if (!nextCursor || cursors.has(nextCursor)) return
+    cursors.add(nextCursor)
+    params.set('cursor', nextCursor)
+  }
+}
+
 export async function getCatalogRelease(
   id: string,
-  groupId: string
+  groupId: string,
+  includeGroup: boolean
 ): Promise<CatalogRelease | null> {
+  const artistId = numericId(id)
   const params = new URLSearchParams({
     releaseGroupId: numericId(groupId),
     limit: '1',
   })
   const { items } = await getApiData<CatalogPage<ApiEdition>>(
-    `artists/${numericId(id)}/releases`,
+    `artists/${artistId}/releases`,
     params,
     300
   )
   const edition = items[0]
   if (!edition) return null
+  const [tracks, group] = await Promise.all([
+    listReleaseTracks(artistId, edition.id),
+    includeGroup
+      ? findReleaseGroup(artistId, groupId).catch(() => undefined)
+      : undefined,
+  ])
 
   return {
     release: {
       id: groupId,
       title: edition.title,
       type: 'other',
-      year: edition.releaseYear ?? undefined,
+      ...group,
+      year: group?.year ?? edition.releaseYear ?? undefined,
     },
     editionId: edition.id,
-    tracks: await listReleaseTracks(id, edition.id),
+    tracks,
   }
 }
 
-function artistDetail(id: string) {
+const artistDetail = cache((id: string) => {
   return getApiData<ApiArtistDetail>(
     `artists/${numericId(catalogArtistId(id))}`,
     undefined,
     300
   )
-}
+})
 
 function mapArtistIdentity(entry: ApiArtistDetail) {
-  const musicLinks = linksOfType(entry.links, 'MUSIC_LINK')
+  const artist = mapArtist(entry)
+  for (const image of entry.images) {
+    const url = safeLink(image.uri)
+    if (!url) continue
+    artist.imageUrl = url
+    artist.imageAttribution = imageAttribution(image.attribution)
+    break
+  }
   return {
-    artist: {
-      ...mapArtist(entry),
-      imageUrl: entry.images.map(({ uri }) => safeLink(uri)).find(Boolean),
-      listenUrl: musicLinks[0]?.url,
-      listenLabel: musicLinks[0]?.label,
-      musicLinks,
-      profileUrl: linksOfType(entry.links, 'OFFICIAL_SITE')[0]?.url,
-      socialLinks: linksOfType(entry.links, 'SOCIAL'),
-      professionalContacts: linksOfType(entry.links, 'CONTACT'),
-    },
+    artist,
     foundedYear: entry.activeFromYear ?? undefined,
   }
 }
@@ -593,6 +925,14 @@ export async function getCatalogArtistPreview(
   return {
     ...mapArtistIdentity(entry),
     tracks: tracks?.items.slice(0, 3) ?? null,
+  }
+}
+
+export async function getCatalogArtistIdentity(id: string) {
+  try {
+    return mapArtistIdentity(await artistDetail(id)).artist
+  } catch (error) {
+    if (!isNotFound(error)) throw error
   }
 }
 

@@ -112,6 +112,15 @@ html:has(.map) {
   fill: var(--area-fill);
   stroke: var(--color-map-boundary);
   stroke-width: 0.76px;
+
+  &[data-heat] {
+    --area-fill: color-mix(
+      in srgb,
+      color-mix(in srgb, #ffba52 var(--region-heat), var(--color-accent))
+        var(--region-intensity),
+      var(--color-map-region)
+    );
+  }
 }
 
 .lakes {

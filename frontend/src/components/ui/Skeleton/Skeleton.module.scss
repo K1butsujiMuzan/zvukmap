@@ -41,6 +41,12 @@
   gap: 8px;
 }
 
+:where(.status) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
 .map {
   position: absolute;
   inset: 0;

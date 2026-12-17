@@ -33,12 +33,13 @@ export function MapBottomPanels({
   }
 
   const metric = MAP_METRICS[layer.metric]
+  const isHeatmap = layer.visualization === 'heatmap'
   const legendItems =
     layer.level === 'region'
       ? [
           {
             style: 'regionData',
-            label: `Насыщенность заливки — число ${metric.countLabel}`,
+            label: `${isHeatmap ? 'Яркость заливки' : 'Насыщенность заливки'} — число ${metric.countLabel}`,
           },
           { style: 'selectedRegion', label: 'Выбранный регион' },
         ]
@@ -46,7 +47,7 @@ export function MapBottomPanels({
           { style: 'city', label: 'Город' },
           {
             style: 'catalogCity',
-            label: `Размер точки — число ${metric.countLabel}`,
+            label: `${isHeatmap ? 'Размер и яркость свечения' : 'Размер точки'} — число ${metric.countLabel}`,
           },
           { style: 'selectedCity', label: 'Выбранный город' },
         ]
@@ -57,6 +58,7 @@ export function MapBottomPanels({
       <span className={styles.locationText}>
         {genreName ?? 'Все жанры'} · {MAP_LEVEL_LABELS[layer.level]}
         {layer.metric !== 'artists' && ` · ${metric.label}`}
+        {isHeatmap && ' · Тепловая карта'}
         {otherFilterCount > 0 && ` · Фильтры (${otherFilterCount})`}
         {isLayerEmpty && ' · Нет совпадений'}
       </span>

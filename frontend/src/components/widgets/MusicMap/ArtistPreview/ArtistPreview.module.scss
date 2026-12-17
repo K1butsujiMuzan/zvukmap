@@ -82,6 +82,7 @@
 }
 
 .genres button,
+.genres a,
 .links a {
   min-block-size: 28px;
   padding: 4px 8px;
@@ -98,10 +99,12 @@
   }
 }
 
-.genres button {
+.genres button,
+.genres a {
   border-radius: 99px;
 }
 
+.genres a,
 .links a,
 .tracks a {
   display: inline-flex;

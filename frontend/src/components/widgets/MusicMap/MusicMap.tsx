@@ -1,6 +1,7 @@
 'use client'
 
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 
 import { SiteHeader } from '@/components/layouts/SiteHeader/SiteHeader'
@@ -9,24 +10,19 @@ import {
   SkeletonMap,
   SkeletonStatus,
 } from '@/components/ui/Skeleton/Skeleton'
-import { getMusicCatalog } from '@/services/music-catalog/get-music-catalog'
+import type { CatalogArtist } from '@/shared/types/live-catalog'
 import type { MapPlace } from '@/shared/types/map-place'
-import type {
-  Artist,
-  ArtistFilters,
-  MusicCatalog,
-  MusicGenre,
-} from '@/shared/types/music-catalog'
+import type { ArtistFilters, MusicGenre } from '@/shared/types/music-catalog'
 import { analyticsUrl } from '@/utils/analytics-url'
+import { artistCatalogQuery } from '@/utils/artist-catalog-url'
+import { cityPassportUrl } from '@/utils/city-urls'
 import { filterArtists } from '@/utils/filter-artists'
 
 import { ArtistPreview } from './ArtistPreview/ArtistPreview'
-import { countArtistsByCity } from './data/catalog-geography'
-import type { CatalogCity } from './data/catalog-geography'
 import { loadDetails, loadMap } from './data/load-map'
 import { GenreResults } from './GenreResults/GenreResults'
 import { LinkedMapCity } from './LinkedMapCity'
-import { DEFAULT_MAP_LAYER, getMapLayerCounts } from './map-layer-settings'
+import { DEFAULT_MAP_LAYER } from './map-layer-settings'
 import type { MapLayerSettings } from './map-layer-settings'
 import { MapBottomPanels } from './MapBottomPanels/MapBottomPanels'
 import { MapControls } from './MapControls/MapControls'
@@ -37,12 +33,11 @@ import type { MapTool } from './MapSidebar/MapSidebar'
 import { PlaceResults } from './PlaceResults'
 import { fitWorld, projectDetails, projectWorld } from './project-map'
 import type { MapBounds, World, WorldDetails } from './project-map'
+import { useMapLayer } from './use-map-layer'
 import { MAP_ZOOM_STEP, useMapNavigation } from './use-map-navigation'
 import type { MapCamera } from './use-map-navigation'
 
 import styles from './MusicMap.module.scss'
-
-const EMPTY_ARTISTS: readonly Artist[] = []
 
 type MapResults =
   | { kind: 'place'; place: MapPlace; genre?: MusicGenre | null }
@@ -50,8 +45,8 @@ type MapResults =
 
 type PreviewSelection = {
   kind: 'artist'
-  artist: Artist
-  city: Extract<MapPlace, { kind: 'city' }>
+  artist: CatalogArtist
+  city?: Extract<MapPlace, { kind: 'city' }>
   from: MapResults | 'search'
   camera: MapCamera
   previousLevel: MapLayerSettings['level']
@@ -66,10 +61,11 @@ function previewBackLabel(from: PreviewSelection['from']) {
 }
 
 export function MusicMap() {
+  const router = useRouter()
   const [world, setWorld] = useState<World>()
   const [details, setDetails] = useState<WorldDetails>()
   const [linkedCity, setLinkedCity] = useState<string | null>(null)
-  const [catalog, setCatalog] = useState<MusicCatalog>()
+  const [activeGenre, setActiveGenre] = useState<MusicGenre>()
   const [filters, setFilters] = useState<ArtistFilters>({})
   const [layer, setLayer] = useState(DEFAULT_MAP_LAYER)
   const [selected, setSelected] = useState<Selection>()
@@ -77,7 +73,6 @@ export function MusicMap() {
   const [activeTool, setActiveTool] = useState<MapTool>()
   const [mapError, setMapError] = useState(false)
   const [detailError, setDetailError] = useState(false)
-  const [catalogError, setCatalogError] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const viewport = useRef<SVGSVGElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
@@ -86,14 +81,11 @@ export function MusicMap() {
   const needsDetails = Boolean(size.width && view.k / fitWorld(size) >= 1.6)
   const filterCount = Object.values(filters).filter(Boolean).length
   const hasFilters = filterCount > 0
-  const activeGenre = catalog?.genres.find(
-    (genre) => genre.id === filters.genreId
-  )
   const shouldLoadDetails =
     needsDetails ||
     hasFilters ||
     layer.level === 'region' ||
-    Boolean(linkedCity || (activeTool && activeTool !== 'layers' && !isMapOnly))
+    Boolean(linkedCity || (activeTool === 'search' && !isMapOnly))
   const hasMapDataError =
     mapError ||
     (detailError &&
@@ -109,19 +101,8 @@ export function MusicMap() {
     !isMapOnly && selected?.kind === 'artist' ? selected : undefined
   const visibleGenre =
     !isMapOnly && selected?.kind === 'genre' ? activeGenre : undefined
-  const catalogArtists = catalog?.artists ?? EMPTY_ARTISTS
-  const filteredArtists = useMemo(
-    () => filterArtists(catalogArtists, filters),
-    [catalogArtists, filters]
-  )
-  const catalogCities = useMemo(
-    () => countArtistsByCity(filteredArtists),
-    [filteredArtists]
-  )
-  const layerCounts = useMemo(
-    () => (catalog ? getMapLayerCounts(filteredArtists, layer) : undefined),
-    [catalog, filteredArtists, layer]
-  )
+  const mapLayer = useMapLayer(filters, layer)
+  const layerCounts = mapLayer.counts
 
   useEffect(() => {
     if (world) {
@@ -170,29 +151,6 @@ export function MusicMap() {
     }
   }, [shouldLoadDetails, details, loadAttempt])
 
-  useEffect(() => {
-    if (catalog) {
-      return
-    }
-
-    let active = true
-    getMusicCatalog()
-      .then((data) => {
-        if (active) {
-          setCatalog(data)
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setCatalogError(true)
-        }
-      })
-
-    return () => {
-      active = false
-    }
-  }, [catalog, loadAttempt])
-
   function showLayerLevel(level: MapLayerSettings['level']) {
     setLayer((current) =>
       current.level === level ? current : { ...current, level }
@@ -230,11 +188,11 @@ export function MusicMap() {
   function retryMapData() {
     setMapError(false)
     setDetailError(false)
-    setCatalogError(false)
     setLoadAttempt((attempt) => attempt + 1)
   }
 
   function clearGenre() {
+    setActiveGenre(undefined)
     setFilters((current) => ({ ...current, genreId: undefined }))
     if (selected?.kind === 'genre') {
       setSelected(undefined)
@@ -242,14 +200,16 @@ export function MusicMap() {
   }
 
   function clearFilters() {
+    setActiveGenre(undefined)
     setFilters({})
     if (selected?.kind === 'genre') {
       setSelected(undefined)
     }
   }
 
-  function applyFilters(next: ArtistFilters) {
+  function applyFilters(next: ArtistFilters, genre?: MusicGenre) {
     setFilters(next)
+    setActiveGenre(genre)
     if (next.genreId) {
       setSelected({ kind: 'genre' })
     } else if (selected?.kind === 'genre') {
@@ -258,7 +218,7 @@ export function MusicMap() {
       selected?.kind === 'artist' &&
       !filterArtists([selected.artist], next).length
     ) {
-      setSelected({ kind: 'place', place: selected.city })
+      setSelected(selected.city && { kind: 'place', place: selected.city })
     }
 
     setActiveTool(undefined)
@@ -271,7 +231,10 @@ export function MusicMap() {
     )
   }
 
-  function selectCity(city: CatalogCity['place'], genre?: MusicGenre | null) {
+  function selectCity(
+    city: Extract<MapPlace, { kind: 'city' }>,
+    genre?: MusicGenre | null
+  ) {
     const projectedCity = getProjectedCity(city.id)
     selectPlace(projectedCity?.place ?? city, undefined, genre)
     if (projectedCity) {
@@ -280,16 +243,26 @@ export function MusicMap() {
     viewport.current?.focus()
   }
 
-  function openArtist(artist: Artist, from: PreviewSelection['from']) {
-    const { cityId, cityName, countryCode, regionId } = artist.origin
-    const projectedCity = getProjectedCity(cityId)
-    const city = projectedCity?.place ?? {
-      kind: 'city',
-      id: cityId,
-      name: cityName,
-      countryCode,
-      regionId,
-    }
+  function selectRankedCity(id: string) {
+    const city = getProjectedCity(id)
+    if (city) selectCity(city.place)
+    else router.push(cityPassportUrl(id, filters.genreId))
+  }
+
+  function openArtist(artist: CatalogArtist, from: PreviewSelection['from']) {
+    const { cityId, cityName, countryCode, regionId } = artist.origin ?? {}
+    const projectedCity = cityId ? getProjectedCity(cityId) : undefined
+    const city =
+      projectedCity?.place ??
+      (cityId && cityName && countryCode
+        ? {
+            kind: 'city' as const,
+            id: cityId,
+            name: cityName,
+            countryCode,
+            regionId,
+          }
+        : undefined)
     setSelected({
       kind: 'artist',
       artist,
@@ -298,7 +271,7 @@ export function MusicMap() {
       camera: navigation.getCamera(),
       previousLevel: layer.level,
     })
-    showLayerLevel('city')
+    if (city) showLayerLevel('city')
     if (
       projectedCity &&
       (from === 'search' || from.kind !== 'place' || from.place.id !== cityId)
@@ -364,15 +337,12 @@ export function MusicMap() {
         <MapSearch
           world={world}
           details={details}
-          artists={filteredArtists}
-          catalog={catalog}
           filters={filters}
           layer={layer}
           activeTool={activeTool}
           input={searchInput}
           isHidden={isMapOnly}
           hasError={mapError || detailError}
-          catalogError={catalogError}
           onToolChange={setActiveTool}
           onLayerChange={setLayer}
           onApplyFilters={applyFilters}
@@ -431,23 +401,32 @@ export function MusicMap() {
               view={view}
               layer={layer}
               layerCounts={layerCounts}
-              hasFilters={hasFilters}
+              hasFilters={hasFilters && layerCounts !== undefined}
               selected={visibleArtist?.city ?? visibleSelection?.place}
               onSelect={isMapOnly ? undefined : selectPlace}
             />
           )}
         </svg>
         {!world && !mapError && <SkeletonMap />}
-        {isRegionLayerLoading && (
-          <SkeletonStatus className={styles.status} label="Загружаем регионы…">
-            <Skeleton
-              width={155}
-              height={22}
-              shape="pill"
-              className={styles.layerSkeleton}
-            />
-          </SkeletonStatus>
-        )}
+        {world &&
+          !hasMapDataError &&
+          (isRegionLayerLoading || mapLayer.isLoading) && (
+            <SkeletonStatus
+              className={styles.status}
+              label={
+                mapLayer.isLoading
+                  ? 'Загружаем исполнителей на карте…'
+                  : 'Загружаем регионы…'
+              }
+            >
+              <Skeleton
+                width={155}
+                height={22}
+                shape="pill"
+                className={styles.layerSkeleton}
+              />
+            </SkeletonStatus>
+          )}
         {hasMapDataError && (
           <div className={styles.status} role="status">
             {mapError
@@ -458,16 +437,27 @@ export function MusicMap() {
             </button>
           </div>
         )}
+        {mapLayer.hasError && !hasMapDataError && (
+          <div className={styles.status} role="status">
+            Не удалось загрузить показатели слоя.{' '}
+            <button type="button" onClick={mapLayer.retry}>
+              Повторить
+            </button>
+          </div>
+        )}
+        {!mapLayer.supported && !isMapOnly && !hasMapDataError && (
+          <div className={styles.status} role="status">
+            Фильтры по наличию данных применяются к спискам исполнителей.
+          </div>
+        )}
       </div>
       {visibleGenre && (
         <GenreResults
-          key={visibleGenre.id}
+          key={artistCatalogQuery(filters).toString()}
           genre={visibleGenre}
-          artists={filteredArtists}
-          cities={catalogCities}
           filters={filters}
           analyticsHref={analyticsUrl({ ...filters, tab: 'genres' })}
-          onSelectCity={({ place }) => selectCity(place)}
+          onSelectCity={selectRankedCity}
           onSelectArtist={(artist) => openArtist(artist, { kind: 'genre' })}
           onClear={() => {
             clearGenre()
@@ -495,11 +485,7 @@ export function MusicMap() {
           backLabel={previewBackLabel(visibleArtist.from)}
           onBack={() => returnFromArtist(visibleArtist)}
           onClose={closeResults}
-          onShowCity={() => {
-            selectPlace(visibleArtist.city)
-            viewport.current?.focus()
-          }}
-          onSelectGenre={({ id }) => applyFilters({ ...filters, genreId: id })}
+          onShowCity={selectCity}
         />
       )}
       <span className={styles.announcement} aria-live="polite">
@@ -509,8 +495,6 @@ export function MusicMap() {
             ? `Открыта география жанра «${visibleGenre.name}»`
             : visibleSelection &&
               `Выбрано место: ${visibleSelection.place.name}`}
-        {hasFilters &&
-          `Исполнителей по выбранным фильтрам — ${filteredArtists.length}.`}
       </span>
     </main>
   )

@@ -6,7 +6,7 @@ import {
   SkeletonRows,
   SkeletonStatus,
 } from '@/components/ui/Skeleton/Skeleton'
-import { getArtistProfile } from '@/services/music-catalog/get-artist-profile'
+import { getArtistPreview } from '@/services/music-catalog/live-catalog-client'
 import { ARTIST_KIND_LABELS } from '@/shared/constants/artist-filters'
 import type {
   CatalogArtist,
@@ -18,7 +18,7 @@ import type {
   ArtistLink,
   MusicGenre,
 } from '@/shared/types/music-catalog'
-import { artistProfileUrl } from '@/utils/artist-catalog-url'
+import { artistCatalogUrl, artistProfileUrl } from '@/utils/artist-catalog-url'
 import { formatTrackDuration } from '@/utils/catalog-metrics'
 
 import { ArtistArtwork } from '../../Artists/ArtistArtwork'
@@ -33,11 +33,6 @@ type ProfileDetails =
       profile: CatalogArtistPreview & { bio?: readonly string[] }
     }
 
-type PreviewLoader = (
-  id: string,
-  signal: AbortSignal
-) => Promise<(CatalogArtistPreview & { bio?: readonly string[] }) | undefined>
-
 export function ArtistPreview({
   artist,
   filters,
@@ -46,7 +41,6 @@ export function ArtistPreview({
   onClose,
   onShowCity,
   onSelectGenre,
-  loadProfile = getArtistProfile,
 }: {
   artist: CatalogArtist
   filters: ArtistFilters
@@ -54,8 +48,7 @@ export function ArtistPreview({
   onBack: () => void
   onClose: () => void
   onShowCity: (city: Extract<MapPlace, { kind: 'city' }>) => void
-  onSelectGenre: (genre: MusicGenre) => void
-  loadProfile?: PreviewLoader
+  onSelectGenre?: (genre: MusicGenre) => void
 }) {
   const [details, setDetails] = useState<ProfileDetails>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -67,7 +60,7 @@ export function ArtistPreview({
 
   useEffect(() => {
     const controller = new AbortController()
-    loadProfile(artist.id, controller.signal)
+    getArtistPreview(artist.id, controller.signal)
       .then((profile) => {
         if (!controller.signal.aborted) {
           setDetails(
@@ -80,10 +73,11 @@ export function ArtistPreview({
       })
 
     return () => controller.abort()
-  }, [artist.id, attempt, loadProfile])
+  }, [artist.id, attempt])
 
   const profile = details.status === 'ready' ? details.profile : undefined
   const info = profile?.artist ?? artist
+  const disambiguation = info.disambiguation ?? artist.disambiguation
   const profileUrl = artistProfileUrl(artist.id, filters)
   const tracksUrl = artistProfileUrl(artist.id, filters, 'tracks')
   const biography = profile?.bio?.[0]
@@ -132,10 +126,15 @@ export function ArtistPreview({
         </button>
       </header>
 
-      <ArtistArtwork imageUrl={info.imageUrl} className={styles.cover} />
+      <ArtistArtwork
+        imageUrl={info.imageUrl}
+        attribution={info.imageAttribution}
+        className={styles.cover}
+      />
       <div className={styles.identity}>
         <p className={mapStyles.placeKind}>
           {info.kind ? ARTIST_KIND_LABELS[info.kind] : 'Исполнитель'}
+          {disambiguation && ` · ${disambiguation}`}
         </p>
         <h1 className={mapStyles.placeName}>{info.name}</h1>
         {city ? (
@@ -160,13 +159,19 @@ export function ArtistPreview({
           <ul className={styles.genres} aria-label="Жанры">
             {info.genres.map(({ id, name }) => (
               <li key={id}>
-                <button
-                  type="button"
-                  aria-pressed={id === filters.genreId}
-                  onClick={() => onSelectGenre({ id, name })}
-                >
-                  {name}
-                </button>
+                {onSelectGenre ? (
+                  <button
+                    type="button"
+                    aria-pressed={id === filters.genreId}
+                    onClick={() => onSelectGenre({ id, name })}
+                  >
+                    {name}
+                  </button>
+                ) : (
+                  <Link href={artistCatalogUrl({ ...filters, genreId: id })}>
+                    {name}
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

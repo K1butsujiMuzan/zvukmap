@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 
+import { Skeleton, SkeletonStatus } from '@/components/ui/Skeleton/Skeleton'
 import { formatCount } from '@/utils/catalog-metrics'
 import { cityPassportUrl } from '@/utils/city-urls'
 import { normalizeSearch } from '@/utils/normalize-search'
@@ -19,6 +20,7 @@ export function TourRoute({
   geography,
   route,
   artistCount,
+  statsLoading,
   maximumDistance,
   onAdd,
   onRemove,
@@ -29,7 +31,8 @@ export function TourRoute({
 }: {
   geography?: TourGeography
   route: readonly TourCity[]
-  artistCount: number
+  artistCount?: number
+  statsLoading: boolean
   maximumDistance?: number
   onAdd: (city: TourCity) => void
   onRemove: (id: string) => void
@@ -155,6 +158,11 @@ export function TourRoute({
                   <div className={styles.stopInfo}>
                     <h3>{city.name}</h3>
                     <p className={styles.muted}>{describeCity(city)}</p>
+                    {typeof city.artistCount === 'number' && (
+                      <p className={styles.muted}>
+                        Исполнителей · {formatCount(city.artistCount)}
+                      </p>
+                    )}
                     <Link
                       className={styles.textLink}
                       href={cityPassportUrl(city.id)}
@@ -221,8 +229,18 @@ export function TourRoute({
           <dd>{formatCount(route.length)}</dd>
         </div>
         <div>
-          <dt>Исполнителей в выбранных городах</dt>
-          <dd>{formatCount(artistCount)}</dd>
+          <dt>Исполнителей по остановкам (сумма)</dt>
+          <dd>
+            {statsLoading ? (
+              <SkeletonStatus label="Считаем исполнителей на маршруте…">
+                <Skeleton width={48} height={16} />
+              </SkeletonStatus>
+            ) : artistCount === undefined ? (
+              '—'
+            ) : (
+              formatCount(artistCount)
+            )}
+          </dd>
         </div>
         {route.length > 1 && (
           <div>

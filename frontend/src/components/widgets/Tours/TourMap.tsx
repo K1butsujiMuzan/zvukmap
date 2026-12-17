@@ -55,12 +55,8 @@ export function TourMap({
     )
       return
     lastFit.current = fitRequest
-    const points = route.length
-      ? route
-      : [...counts.keys()].flatMap((id) => {
-          const city = geography.cities.get(id)
-          return city ? [city] : []
-        })
+    if (!route.length && fitRequest) navigation.resetView()
+    const points = route
     if (points.length === 1) {
       navigation.focusPoint(points[0].position)
     } else if (points.length > 1) {
@@ -76,9 +72,10 @@ export function TourMap({
         1
       )
     }
-  }, [counts, fitRequest, geography, navigation, route])
+  }, [fitRequest, navigation, route])
 
   const byPosition = new Map(route.map(({ id }, index) => [id, index + 1]))
+  const routeCities = new Map(route.map((city) => [city.id, city]))
   const zoomLevel = size.width ? view.k / fitWorld(size) : 1
   const visibleRank = 1 + Math.floor(Math.log2(Math.max(1, zoomLevel)) * 2.6)
   const pins: { city: TourCity; order?: number; screen: MapPoint }[] = []
@@ -89,6 +86,7 @@ export function TourMap({
         ({ id, rank }) =>
           byPosition.has(id) || counts.has(id) || rank <= visibleRank
       )
+      .map((city) => routeCities.get(city.id) ?? city)
       .sort(
         (a, b) =>
           Number(byPosition.has(b.id)) - Number(byPosition.has(a.id)) ||
@@ -183,15 +181,18 @@ export function TourMap({
               })}
             </g>
             {pins.map(({ city, order, screen: [x, y] }) => {
-              const count = counts.get(city.id) ?? 0
-              const description = `${partners ? 'Потенциальные партнёры' : 'Исполнители'} — ${formatCount(count)}`
+              const count = counts.get(city.id)
+              const description =
+                count === undefined
+                  ? undefined
+                  : `${partners ? 'Показано партнёров' : 'Исполнители'} — ${formatCount(count)}`
               return (
                 <g
                   key={city.id}
                   transform={`translate(${x} ${y})`}
                   className={styles.pin}
                   data-in-route={Boolean(order) || undefined}
-                  data-has-catalog={count > 0 || undefined}
+                  data-has-catalog={Boolean(count) || undefined}
                   role={mapOnly ? undefined : 'button'}
                   aria-hidden={mapOnly || undefined}
                   aria-label={mapOnly ? undefined : city.name}
@@ -207,7 +208,8 @@ export function TourMap({
                   }}
                 >
                   <title>
-                    {city.name} · {description}
+                    {city.name}
+                    {description && ` · ${description}`}
                   </title>
                   <circle className={styles.hitArea} r="14" />
                   <circle

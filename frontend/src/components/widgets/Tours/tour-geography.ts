@@ -19,6 +19,7 @@ export type TourCity = {
   coordinates: MapPoint
   position: MapPoint
   rank: number
+  artistCount?: number | null
 }
 
 export async function loadTourGeography() {

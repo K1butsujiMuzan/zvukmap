@@ -1,7 +1,10 @@
 import type {
   CatalogArtist,
   CatalogArtistPreview,
+  CatalogCitySummary,
   CatalogFilterOptions,
+  CatalogGenreSummary,
+  CatalogMapCount,
   CatalogOption,
   CatalogPage,
   CatalogRegionCities,
@@ -14,6 +17,7 @@ import type {
   MusicRelease,
   MusicTrack,
 } from '@/shared/types/music-catalog'
+import type { TourPartner, TourStop } from '@/shared/types/tours'
 import { artistCatalogQuery } from '@/utils/artist-catalog-url'
 
 export class CatalogRequestError extends Error {
@@ -40,6 +44,17 @@ function pageParams(cursor?: string) {
   return cursor ? new URLSearchParams({ cursor }) : undefined
 }
 
+export function getCityDirectoryPage(
+  cursor: string | undefined,
+  signal: AbortSignal
+) {
+  return request<CatalogPage<CatalogCitySummary>>(
+    'city-directory',
+    signal,
+    pageParams(cursor)
+  )
+}
+
 export function getCatalogArtists(
   query: string,
   cursor: string | undefined,
@@ -52,6 +67,94 @@ export function getCatalogArtists(
 
 export function getCatalogOptions(signal: AbortSignal) {
   return request<CatalogFilterOptions>('filters', signal)
+}
+
+export function getTourGenres(signal: AbortSignal) {
+  return request<CatalogOption[]>('tours/genres', signal)
+}
+
+export function getTourCounts(signal: AbortSignal) {
+  return request<CatalogMapCount[]>('tours/counts', signal)
+}
+
+export function getTourPreview(query: string, signal: AbortSignal) {
+  return request<TourStop[]>(
+    'tours/preview',
+    signal,
+    new URLSearchParams(query)
+  )
+}
+
+export function getTourPartners(
+  cityId: string,
+  query: string,
+  cursor: string | undefined,
+  signal: AbortSignal
+) {
+  const params = new URLSearchParams(query)
+  if (cursor) params.set('cursor', cursor)
+  return request<CatalogPage<TourPartner>>(
+    `tours/partners/${encodeURIComponent(cityId)}`,
+    signal,
+    params
+  )
+}
+export function getAnalyticsOptions(signal: AbortSignal) {
+  return request<AnalyticsOptions>('analytics/options', signal)
+}
+
+export function getAnalyticsOverview(query: string, signal: AbortSignal) {
+  return request<AnalyticsOverview>(
+    'analytics/overview',
+    signal,
+    new URLSearchParams(query)
+  )
+}
+
+export function getAnalyticsRegionCounts(query: string, signal: AbortSignal) {
+  return request<CatalogMapCount[]>(
+    'analytics/map',
+    signal,
+    new URLSearchParams(query)
+  )
+}
+
+export function getAnalyticsRankings(
+  query: string,
+  level: AnalyticsLevel,
+  signal: AbortSignal
+) {
+  const params = new URLSearchParams(query)
+  params.set('level', level)
+  return request<AnalyticsRankings>('analytics/ranking', signal, params)
+}
+
+export function compareAnalyticsTerritories(
+  query: string,
+  level: AnalyticsLevel,
+  ids: readonly [string, string],
+  signal: AbortSignal
+) {
+  const params = new URLSearchParams(query)
+  params.set('level', level)
+  for (const id of ids) params.append('id', id)
+  return request<AnalyticsComparison>('analytics/compare', signal, params)
+}
+
+export function getGenreSummary(query: string, signal: AbortSignal) {
+  return request<CatalogGenreSummary>(
+    'genre-summary',
+    signal,
+    new URLSearchParams(query)
+  )
+}
+
+export function getMapCounts(query: string, signal: AbortSignal) {
+  return request<CatalogMapCount[]>(
+    'map-layer',
+    signal,
+    new URLSearchParams(query)
+  )
 }
 
 export function getTerritoryStats(
@@ -127,11 +230,13 @@ export function getReleases(
 export function getRelease(
   artistId: string,
   groupId: string,
+  includeGroup: boolean,
   signal: AbortSignal
 ) {
   return request<CatalogRelease>(
     `artists/${encodeURIComponent(artistId)}/release-group/${encodeURIComponent(groupId)}`,
-    signal
+    signal,
+    includeGroup ? new URLSearchParams({ includeGroup: '1' }) : undefined
   )
 }
 
@@ -147,3 +252,10 @@ export function getReleaseTracks(
     pageParams(cursor)
   )
 }
+import type {
+  AnalyticsComparison,
+  AnalyticsLevel,
+  AnalyticsOptions,
+  AnalyticsOverview,
+  AnalyticsRankings,
+} from '@/shared/types/analytics'

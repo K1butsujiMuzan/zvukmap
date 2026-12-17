@@ -32,22 +32,29 @@ export async function loadMap() {
 }
 
 export async function loadDetails() {
-  const [{ default: regions }, { default: cities }] = await Promise.all([
-    import('./regions.json'),
-    import('./cities.json'),
+  const [regions, cities] = await Promise.all([
+    loadMapRegions(),
+    loadMapCities(),
   ])
+  return { regions, cities }
+}
+
+export async function loadMapRegions() {
+  const { default: regions } = await import('./regions.json')
   const atlas = regions as unknown as RegionAtlas
 
-  return {
-    regions: feature(atlas, atlas.objects.regions).features,
-    cities: cities as unknown as CitySource[],
-  }
+  return feature(atlas, atlas.objects.regions).features
+}
+
+export async function loadMapCities() {
+  const { default: cities } = await import('./cities.json')
+  return cities as unknown as CitySource[]
 }
 
 export type MapData = Awaited<ReturnType<typeof loadMap>>
 export type MapDetails = Awaited<ReturnType<typeof loadDetails>>
 
 export async function hasMapCity(id: string) {
-  const { default: cities } = await import('./cities.json')
+  const cities = await loadMapCities()
   return cities.some((city) => city.id === id)
 }

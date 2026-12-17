@@ -1,6 +1,11 @@
 .page {
+  inline-size: 100%;
   min-inline-size: 0;
+  max-inline-size: 1800px;
+  margin-inline: auto;
   padding-block-end: 20px;
+  container-name: artists-page artists-grid;
+  container-type: inline-size;
 }
 
 .header {
@@ -109,6 +114,7 @@
   align-items: start;
   gap: 16px;
   grid-template-areas: 'results';
+  grid-template-columns: minmax(0, 1fr);
 
   &[data-filters-open='true'] {
     grid-template-areas: 'results filters';
@@ -152,6 +158,7 @@
 .results {
   grid-area: results;
   min-inline-size: 0;
+  container: artists-grid / inline-size;
 }
 
 .summary {
@@ -172,7 +179,6 @@
   font-weight: 650;
 }
 
-.note,
 .artistType {
   color: var(--color-text-muted);
   font-size: 13px;
@@ -232,6 +238,7 @@
 
 .cardBody {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1;
   align-content: start;
   gap: 5px;
@@ -260,11 +267,14 @@
 }
 
 .genres li {
+  min-inline-size: 0;
+  max-inline-size: 100%;
   padding: 3px 8px;
   border: 1px solid var(--color-border);
   border-radius: 99px;
   color: var(--color-accent);
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .cardLinks {
@@ -284,9 +294,11 @@
 }
 
 .listen {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   min-inline-size: 32px;
+  max-inline-size: 100%;
   min-block-size: 32px;
   padding-inline: 5px;
   border: 1px solid var(--color-border);
@@ -295,6 +307,7 @@
   font-size: 12px;
   font-weight: 600;
   text-decoration: none;
+  overflow-wrap: anywhere;
 
   &:hover {
     text-decoration: underline;
@@ -325,13 +338,31 @@
   margin: 16px auto 0;
 }
 
-@media (width <= 1180px) {
+@media (width <= 1080px) {
+  .page {
+    max-inline-size: 52rem;
+  }
+}
+
+@media (width <= 880px) {
+  .page {
+    max-inline-size: 40rem;
+  }
+}
+
+@media (width <= 600px) {
+  .page {
+    max-inline-size: 20rem;
+  }
+}
+
+@container artists-grid (inline-size <= 64rem) {
   .grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-@media (width <= 980px) {
+@container artists-page (inline-size <= 57rem) {
   .layout[data-filters-open='true'] {
     grid-template-areas: 'filters' 'results';
     grid-template-columns: minmax(0, 1fr);
@@ -341,7 +372,9 @@
     position: static;
     max-block-size: none;
   }
+}
 
+@container artists-page (inline-size <= 52rem) {
   .toolbar {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
@@ -351,7 +384,7 @@
   }
 }
 
-@media (width <= 680px) {
+@container artists-page (inline-size <= 42rem) {
   .toolbar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -360,16 +393,18 @@
     grid-column: 1 / -1;
   }
 
-  .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .sort {
     margin-inline-start: 0;
   }
 }
 
-@media (width <= 415px) {
+@container artists-grid (inline-size <= 47rem) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container artists-grid (inline-size <= 32rem) {
   .grid {
     grid-template-columns: minmax(0, 1fr);
   }

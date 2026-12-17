@@ -29,10 +29,3 @@ export function countArtistsByCity(artists: readonly Artist[]) {
 
   return cities
 }
-
-export function rankCatalogCities(cities: ReadonlyMap<string, CatalogCity>) {
-  return [...cities.values()].sort(
-    (a, b) =>
-      b.count - a.count || a.place.name.localeCompare(b.place.name, 'ru')
-  )
-}

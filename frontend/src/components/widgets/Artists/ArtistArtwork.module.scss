@@ -39,3 +39,30 @@
     );
   opacity: 0.75;
 }
+
+.credit {
+  position: absolute;
+  inset-inline-end: 7px;
+  inset-block-end: 7px;
+  max-inline-size: calc(100% - 14px);
+  max-block-size: calc(100% - 14px);
+  padding: 3px 6px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-radius: 5px;
+  color: var(--color-white);
+  background: color-mix(in srgb, var(--color-black) 82%, transparent);
+  font-size: 11px;
+
+  summary {
+    cursor: pointer;
+  }
+
+  p {
+    margin: 4px 0 0;
+  }
+
+  a {
+    text-decoration: underline;
+  }
+}

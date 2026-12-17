@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ZvukMap
 
-## Getting Started
+## Локальный запуск
 
-First, run the development server:
+Из каталога `frontend` с Node.js 22 и Bun 1.3.3 выполните команды.
 
 ```bash
+bun install --frozen-lockfile
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Сайт откроется на [localhost:3000](http://localhost:3000). По умолчанию frontend использует [production API ZvukMap](https://zvukmap-api.duckdns.org/api/docs).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Публикация приложения
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Укажите `frontend` в качестве корня проекта на хостинге с поддержкой серверного Next.js. Настройте установку командой `bun install --frozen-lockfile`, сборку командой `npm run build` и запуск командой `npm start`. На управляемом хостинге можно выбрать готовый пресет Next.js.
 
-## Learn More
+### Переменные окружения для сборки
 
-To learn more about Next.js, take a look at the following resources:
+| Переменная         | Значение                                                                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `ZVUKMAP_SITE_URL` | Публичный HTTPS-адрес frontend, например `https://zvukmap.example`. Он используется в canonical, sitemap и карточках для соцсетей. |
+| `ZVUKMAP_API_URL`  | `https://zvukmap-api.duckdns.org`                                                                                                  |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+После запуска откройте главную, `/artists`, карточку исполнителя, `/manifest.webmanifest` и `/sitemap.xml`. Проверьте вход и восстановление пароля с тестовой учётной записью на конечном домене. Если API отвечает `INVALID_ORIGIN`, добавьте этот origin в список доверенных адресов backend. Проверьте также, что email со сбросом пароля ведёт на публичный frontend.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Публикация через SEA Space
 
-## Deploy on Vercel
+SEA Space проверяет готовый статический каталог и ищет `index.html` в корне. ZvukMap использует серверные маршруты Next.js для авторизации, каталога и динамических страниц. Полное приложение запускается на хостинге Next.js, а статическая публикация в Space открывает его по HTTPS. [Документация SEA Space](https://space.sea-ailab.ru/developers) · [Ограничения статического экспорта Next.js](https://nextjs.org/docs/app/guides/static-exports)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. Разверните приложение по инструкции выше и убедитесь, что его HTTPS-адрес открывается.
+2. Из каталога `frontend` подставьте этот адрес и создайте ZIP в PowerShell.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+   ```powershell
+   npm run build:space -- https://zvukmap.example
+   Compress-Archive -Path out/space/index.html -DestinationPath out/zvukmap-space.zip -Force
+   ```
+
+3. В проекте SEA Space откройте «Подготовить первую публикацию», выберите загрузку ZIP и загрузите `out/zvukmap-space.zip`. После проверки выберите эту версию для публичного окружения. Если используете готовые файлы из Git, указанный в Space каталог должен содержать сгенерированный `index.html` на первом уровне.
+4. Откройте публичную ссылку проекта в Space. Она должна перевести браузер на HTTPS-адрес приложения. На странице также есть ссылка для ручного перехода.

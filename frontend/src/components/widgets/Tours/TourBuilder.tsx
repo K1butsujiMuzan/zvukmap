@@ -1,15 +1,20 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import type { ArtistFilters, MusicCatalog } from '@/shared/types/music-catalog'
+import { useCatalogResource } from '@/hooks/useCatalogResource'
+import {
+  getTourCounts,
+  getTourGenres,
+  getTourPreview,
+} from '@/services/music-catalog/live-catalog-client'
+import type { ArtistFilters } from '@/shared/types/music-catalog'
+import { artistCatalogQuery } from '@/utils/artist-catalog-url'
 import { formatCount } from '@/utils/catalog-metrics'
-import { filterArtists } from '@/utils/filter-artists'
-import { tourUrl } from '@/utils/tour-url'
+import { MAX_TOUR_STOPS, tourUrl } from '@/utils/tour-url'
 
-import { searchArtists } from '../Artists/catalog-search'
-import { countArtistsByCity } from '../MusicMap/data/catalog-geography'
+import { projectMapPoint } from '../MusicMap/project-map'
 import {
   cityDistance,
   loadTourGeography,
@@ -24,7 +29,9 @@ import { TourRoute } from './TourRoute'
 
 import styles from './Tours.module.scss'
 
-export function TourBuilder({ catalog }: { catalog: MusicCatalog }) {
+const emptyCounts = new Map<string, number>()
+
+export function TourBuilder() {
   const params = useSearchParams()
   const [geography, setGeography] = useState<TourGeography>()
   const [failed, setFailed] = useState(false)
@@ -32,6 +39,11 @@ export function TourBuilder({ catalog }: { catalog: MusicCatalog }) {
   const [showPartners, setShowPartners] = useState(false)
   const [filters, setFilters] = useState<ArtistFilters>({})
   const [query, setQuery] = useState('')
+  const [partnerQuery, setPartnerQuery] = useState('')
+  const [partnerCounts, setPartnerCounts] = useState<{
+    key: string
+    counts: Map<string, number>
+  }>()
   const [distance, setDistance] = useState('')
   const [notice, setNotice] = useState('')
   const [fitRequest, setFitRequest] = useState<{ routeKey: string } | null>(
@@ -39,6 +51,10 @@ export function TourBuilder({ catalog }: { catalog: MusicCatalog }) {
   )
   const [mapOnly, setMapOnly] = useState(false)
   const stage = useRef<HTMLDivElement>(null)
+  const { result: genreResult, retry: retryGenres } =
+    useCatalogResource(getTourGenres)
+  const { result: countsResult, retry: retryCounts } =
+    useCatalogResource(getTourCounts)
 
   useEffect(() => {
     let active = true
@@ -54,18 +70,51 @@ export function TourBuilder({ catalog }: { catalog: MusicCatalog }) {
     }
   }, [attempt])
 
-  const route = useMemo(
+  useEffect(() => {
+    if (!showPartners) return
+    const timer = setTimeout(() => setPartnerQuery(query.trim()), 250)
+    return () => clearTimeout(timer)
+  }, [showPartners, query])
+
+  const selected = useMemo(
     () =>
-      [...new Set(params.getAll('city'))].flatMap((id) => {
-        const city = geography?.cities.get(id)
-        return city ? [city] : []
-      }),
+      [...new Set(params.getAll('city'))]
+        .slice(0, MAX_TOUR_STOPS)
+        .flatMap((id) => {
+          const city = geography?.cities.get(id)
+          return city ? [city] : []
+        }),
     [geography, params]
   )
-  const routeIds = new Set(route.map(({ id }) => id))
-  const routeArtists = catalog.artists.filter(({ origin }) =>
-    routeIds.has(origin.cityId)
+  const routeQuery = new URLSearchParams(
+    selected.map(({ id }) => ['city', id])
+  ).toString()
+  const loadRoute = useCallback(
+    (signal: AbortSignal) => getTourPreview(routeQuery, signal),
+    [routeQuery]
   )
+  const { result: preview, retry: retryPreview } = useCatalogResource(
+    routeQuery ? loadRoute : undefined
+  )
+  const route = useMemo(() => {
+    if (preview.status !== 'ready') return selected
+    const byId = new Map(selected.map((city) => [city.id, city]))
+    return preview.data.flatMap((stop) => {
+      const city = byId.get(stop.id)
+      if (!city) return []
+      const coordinates = stop.coordinates ?? city.coordinates
+      return [
+        {
+          ...city,
+          name: stop.name,
+          coordinates,
+          position: projectMapPoint(coordinates) ?? city.position,
+          artistCount: stop.artistCount,
+        },
+      ]
+    })
+  }, [preview, selected])
+  const routeIds = new Set(route.map(({ id }) => id))
   const routeRegion = route.some(
     ({ regionId }) => regionId === filters.regionId
   )
@@ -76,32 +125,61 @@ export function TourBuilder({ catalog }: { catalog: MusicCatalog }) {
     regionId: routeRegion,
     cityId: routeIds.has(filters.cityId ?? '') ? filters.cityId : undefined,
   }
-  const matches = searchArtists(
-    filterArtists(routeArtists, appliedFilters),
-    query
+  const candidateCities = route.filter(
+    ({ id, regionId }) =>
+      (!appliedFilters.cityId || appliedFilters.cityId === id) &&
+      (!appliedFilters.regionId || appliedFilters.regionId === regionId)
   )
-  const allCounts = useMemo(
-    () =>
-      new Map(
-        [...countArtistsByCity(catalog.artists)].map(([id, { count }]) => [
-          id,
-          count,
-        ])
-      ),
-    [catalog.artists]
+  const request = artistCatalogQuery(appliedFilters)
+  if (partnerQuery) request.set('q', partnerQuery)
+  const requestKey = request.toString()
+  const countsKey = JSON.stringify([routeQuery, requestKey])
+  const onPartnerCount = useCallback(
+    (id: string, count: number) => {
+      setPartnerCounts((current) => {
+        const counts = current?.key === countsKey ? current.counts : emptyCounts
+        return counts.get(id) === count
+          ? current
+          : {
+              key: countsKey,
+              counts: new Map([...counts, [id, count]]),
+            }
+      })
+    },
+    [countsKey]
   )
+  const allCounts = useMemo(() => {
+    const counts = new Map(
+      countsResult.status === 'ready'
+        ? countsResult.data.map(({ id, count }) => [id, count])
+        : []
+    )
+    for (const city of route) {
+      if (typeof city.artistCount === 'number')
+        counts.set(city.id, city.artistCount)
+    }
+    return counts
+  }, [countsResult, route])
+  const waiting = query.trim() !== partnerQuery
   const mapCounts = showPartners
-    ? new Map(
-        [...countArtistsByCity(matches)].map(([id, { count }]) => [id, count])
-      )
+    ? !waiting && partnerCounts?.key === countsKey
+      ? partnerCounts.counts
+      : emptyCounts
     : allCounts
+  const artistCount = route.every(
+    ({ artistCount }) => typeof artistCount === 'number'
+  )
+    ? route.reduce((count, city) => count + (city.artistCount ?? 0), 0)
+    : undefined
   const limit = Number(distance)
   const maximumDistance =
     Number.isSafeInteger(limit) && limit > 0 ? limit : undefined
 
   function currentIds() {
     const ids = new URLSearchParams(window.location.search).getAll('city')
-    return [...new Set(ids)].filter((id) => geography?.cities.has(id))
+    return [...new Set(ids)]
+      .slice(0, MAX_TOUR_STOPS)
+      .filter((id) => geography?.cities.has(id))
   }
 
   function applyRoute(ids: readonly string[]) {
@@ -115,6 +193,10 @@ export function TourBuilder({ catalog }: { catalog: MusicCatalog }) {
   function addCity(city: TourCity, fit = false) {
     const ids = currentIds()
     if (ids.includes(city.id)) return
+    if (ids.length >= MAX_TOUR_STOPS) {
+      setNotice(`В маршрут можно добавить до ${MAX_TOUR_STOPS} городов.`)
+      return
+    }
     const previous = geography?.cities.get(ids.at(-1) ?? '')
     if (maximumDistance && previous) {
       const length = cityDistance(previous, city)
@@ -202,7 +284,11 @@ export function TourBuilder({ catalog }: { catalog: MusicCatalog }) {
           </div>
           <TourFilters
             route={route}
-            genres={catalog.genres}
+            genres={genreResult.status === 'ready' ? genreResult.data : []}
+            genresLoading={genreResult.status === 'loading'}
+            retryGenres={
+              genreResult.status === 'error' ? retryGenres : undefined
+            }
             filters={appliedFilters}
             distance={distance}
             onChange={setFilters}
@@ -216,20 +302,50 @@ export function TourBuilder({ catalog }: { catalog: MusicCatalog }) {
               {notice}
             </p>
           )}
+          {routeQuery && preview.status === 'error' && (
+            <div className={styles.loadError} role="status">
+              <p>Не удалось загрузить данные маршрута.</p>
+              <button
+                className={styles.secondary}
+                type="button"
+                onClick={retryPreview}
+              >
+                Повторить
+              </button>
+            </div>
+          )}
+          {!showPartners &&
+            countsResult.status === 'error' &&
+            !route.length && (
+              <div className={styles.loadError} role="status">
+                <p>Не удалось загрузить счётчики городов.</p>
+                <button
+                  className={styles.secondary}
+                  type="button"
+                  onClick={retryCounts}
+                >
+                  Повторить
+                </button>
+              </div>
+            )}
           {showPartners ? (
             <TourPartners
               route={route}
-              artists={matches}
+              eligible={candidateCities}
               query={query}
+              request={requestKey}
+              waiting={waiting}
               filters={appliedFilters}
               onQueryChange={setQuery}
               onShowRoute={() => setShowPartners(false)}
+              onCount={onPartnerCount}
             />
           ) : (
             <TourRoute
               geography={geography}
               route={route}
-              artistCount={routeArtists.length}
+              artistCount={artistCount}
+              statsLoading={Boolean(routeQuery && preview.status === 'loading')}
               maximumDistance={maximumDistance}
               onAdd={(city) => addCity(city, true)}
               onRemove={removeCity}
@@ -241,11 +357,6 @@ export function TourBuilder({ catalog }: { catalog: MusicCatalog }) {
               onShowPartners={() => setShowPartners(true)}
               onFit={showRouteOnMap}
             />
-          )}
-          {routeArtists.some(({ isDemo }) => isDemo) && (
-            <p className={styles.muted}>
-              Каталог содержит демонстрационные данные
-            </p>
           )}
         </>
       ) : (

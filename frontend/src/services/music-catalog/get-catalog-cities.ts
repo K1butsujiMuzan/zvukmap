@@ -1,55 +1,48 @@
-import {
-  countArtistsByCity,
-  rankCatalogCities,
-} from '@/components/widgets/MusicMap/data/catalog-geography'
-import {
-  loadDetails,
-  loadMap,
-} from '@/components/widgets/MusicMap/data/load-map'
+import { loadMapCities } from '@/components/widgets/MusicMap/data/load-map'
+import type {
+  CatalogCitySummary,
+  CatalogPage,
+} from '@/shared/types/live-catalog'
 
-import { getMusicCatalog } from './get-music-catalog'
+import { listCatalogAreas, listCatalogCityCounts } from './live-catalog-api'
 
-export type CatalogCitySummary = {
-  id: string
-  name: string
-  countryCode: string
-  countryName: string
-  regionName?: string
-  artistCount: number
-  onMap: boolean
-}
-
-export async function getCatalogCities() {
-  const [catalog, map, details] = await Promise.all([
-    getMusicCatalog(),
-    loadMap(),
-    loadDetails(),
+export async function getCityDirectoryPage(
+  cursor?: string
+): Promise<CatalogPage<CatalogCitySummary>> {
+  const [page, cities, countries, regions, mapCities] = await Promise.all([
+    listCatalogCityCounts(cursor),
+    listCatalogAreas('city'),
+    listCatalogAreas('country'),
+    listCatalogAreas('region'),
+    loadMapCities(),
   ])
-
-  const countries = new Map(
-    map.countries.map(({ id, properties }) => [id, properties.name])
+  const cityById = new Map(cities.map((city) => [city.id, city]))
+  const countryNames = new Map(
+    countries.map(({ id, countryCode, name }) => [countryCode ?? id, name])
   )
-  const regions = new Map(
-    details.regions.map(({ id, properties }) => [id, properties.name])
-  )
-  const mappedCities = new Set(details.cities.map(({ id }) => id))
-  for (const { origin } of catalog.artists) {
-    if (origin.regionName) regions.set(origin.regionId, origin.regionName)
-  }
+  const regionNames = new Map(regions.map(({ id, name }) => [id, name]))
+  const mappedCities = new Set(mapCities.map(({ id }) => id))
 
-  const cities: CatalogCitySummary[] = rankCatalogCities(
-    countArtistsByCity(catalog.artists)
-  )
-    .filter(({ place }) => Boolean(place.id))
-    .map(({ place, count }) => ({
-      id: place.id,
-      name: place.name,
-      countryCode: place.countryCode,
-      countryName: countries.get(place.countryCode) ?? place.countryCode,
-      regionName: regions.get(place.regionId),
-      artistCount: count,
-      onMap: mappedCities.has(place.id),
-    }))
+  const items = page.items.flatMap(({ id, count, kind }) => {
+    const city = cityById.get(id)
+    if (kind !== 'city' || !city || count === null || count <= 0) return []
 
-  return { cities, hasDemo: catalog.artists.some(({ isDemo }) => isDemo) }
+    const countryCode =
+      city.countryCode !== id ? (city.countryCode ?? undefined) : undefined
+    return [
+      {
+        id,
+        name: city.name,
+        countryCode,
+        countryName: countryCode
+          ? (countryNames.get(countryCode) ?? countryCode)
+          : undefined,
+        regionName: city.regionId ? regionNames.get(city.regionId) : undefined,
+        artistCount: count,
+        onMap: mappedCities.has(id),
+      },
+    ]
+  })
+
+  return { items, nextCursor: page.nextCursor }
 }

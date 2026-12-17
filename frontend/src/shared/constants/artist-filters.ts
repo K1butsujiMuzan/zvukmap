@@ -12,16 +12,28 @@ export const ARTIST_KIND_OPTIONS: readonly { id: ArtistKind; name: string }[] =
   ]
 
 export const ARTIST_AVAILABILITY_FILTERS = [
-  { key: 'hasCompositions', param: 'tracks', label: 'Есть композиции' },
+  {
+    key: 'hasCompositions',
+    param: 'tracks',
+    apiParam: 'hasRecordings',
+    label: 'Есть композиции',
+  },
   {
     key: 'hasMusicLinks',
     param: 'music',
+    apiParam: 'hasMusicLinks',
     label: 'Есть ссылки на музыкальные платформы',
   },
-  { key: 'hasSocialLinks', param: 'social', label: 'Есть социальные сети' },
+  {
+    key: 'hasSocialLinks',
+    param: 'social',
+    apiParam: 'hasSocialLinks',
+    label: 'Есть социальные сети',
+  },
   {
     key: 'hasProfessionalContacts',
     param: 'contacts',
+    apiParam: 'hasContacts',
     label: 'Есть профессиональные контакты',
   },
 ] as const

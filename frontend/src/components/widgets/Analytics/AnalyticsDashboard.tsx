@@ -2,29 +2,22 @@
 
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 
-import {
-  CommunityChart,
-  CountBar,
-} from '@/components/ui/CatalogCharts/CatalogCharts'
+import { SkeletonRows, SkeletonStatus } from '@/components/ui/Skeleton/Skeleton'
+import { useCatalogResource } from '@/hooks/useCatalogResource'
+import { getAnalyticsOptions } from '@/services/music-catalog/live-catalog-client'
 import { PAGES_CONFIG } from '@/shared/configs/pages.config'
 import { ARTIST_KIND_OPTIONS } from '@/shared/constants/artist-filters'
-import type { ArtistFilters, MusicCatalog } from '@/shared/types/music-catalog'
+import { catalogGenreId } from '@/shared/constants/catalog-ids'
+import type { ArtistFilters } from '@/shared/types/music-catalog'
 import { analyticsUrl, readAnalyticsTab } from '@/utils/analytics-url'
-import { artistCatalogUrl, readArtistFilters } from '@/utils/artist-catalog-url'
-import { formatCount, summarizeArtists } from '@/utils/catalog-metrics'
-import { filterArtists } from '@/utils/filter-artists'
+import { readArtistFilters } from '@/utils/artist-catalog-url'
 
 import { MapIcon } from '../MusicMap/MapIcon'
-import { rankTerritories, type TerritoryLevel } from './analytics-data'
-import type { AnalyticsGeography } from './Analytics'
-import {
-  AnalyticsPanel,
-  GeographyChart,
-  TerritoryRanking,
-} from './AnalyticsCharts'
 import { AnalyticsSelect } from './AnalyticsControls'
+import { AnalyticsError } from './AnalyticsLoading'
+import { AnalyticsOverviewContent } from './AnalyticsOverviewContent'
 import { TerritoryComparison } from './TerritoryComparison'
 
 import styles from './Analytics.module.scss'
@@ -35,40 +28,28 @@ const tabs = [
   { value: 'comparison', name: 'Сравнение территорий' },
 ] as const
 
-export function AnalyticsDashboard({
-  catalog,
-  geography,
-}: {
-  catalog: MusicCatalog
-  geography: AnalyticsGeography
-}) {
+export function AnalyticsDashboard() {
   const params = useSearchParams()
-  const filters = useMemo(() => readArtistFilters(params), [params])
+  const filters = useMemo((): ArtistFilters => {
+    const { genreId, countryCode, regionId, cityId, kind } =
+      readArtistFilters(params)
+    return {
+      genreId: catalogGenreId(genreId),
+      countryCode,
+      regionId,
+      cityId,
+      kind,
+    }
+  }, [params])
   const tab = readAnalyticsTab(params)
   const comparison = tab === 'comparison'
-  const overview = tab === 'overview'
-  const [rankingLevel, setRankingLevel] = useState<TerritoryLevel>('city')
-  const territories = useMemo(
-    () => ({
-      city: rankTerritories(catalog.artists, 'city'),
-      region: rankTerritories(catalog.artists, 'region'),
-    }),
-    [catalog.artists]
-  )
-  const artists = filterArtists(catalog.artists, filters)
-  const { total, groups, solo, genres } = summarizeArtists(artists)
-  const cities = rankTerritories(artists, 'city')
-  const regions = rankTerritories(artists, 'region')
-  const selectedGenre = catalog.genres.find(({ id }) => id === filters.genreId)
-  const isFiltered = Boolean(
-    filters.genreId || filters.regionId || filters.cityId || filters.kind
-  )
-  const stats = [
-    { title: 'Исполнители', value: total, icon: 'artists' },
-    { title: 'Музыкальные жанры', value: genres.length, icon: 'analytics' },
-    { title: 'Города', value: cities.length, icon: 'location' },
-    { title: 'Регионы', value: regions.length, icon: 'map' },
-  ] as const
+  const { result, retry } = useCatalogResource(getAnalyticsOptions)
+  const options = result.status === 'ready' ? result.data : undefined
+  const loading = result.status === 'loading'
+  const regions = options?.territories.region ?? []
+  const cities = options?.territories.city ?? []
+  const selectedGenre = options?.genres.find(({ id }) => id === filters.genreId)
+  const isFiltered = Object.values(filters).some(Boolean)
 
   function applyFilters(next: ArtistFilters) {
     const url = analyticsUrl({ ...next, tab })
@@ -107,8 +88,9 @@ export function AnalyticsDashboard({
         <AnalyticsSelect
           label="Музыкальный жанр"
           empty="Все жанры"
-          options={catalog.genres}
+          options={options?.genres ?? []}
           value={filters.genreId}
+          loading={loading}
           onChange={(genreId) => applyFilters({ ...filters, genreId })}
         />
         {!comparison && (
@@ -116,12 +98,19 @@ export function AnalyticsDashboard({
             <AnalyticsSelect
               label="Регион"
               empty="Все регионы"
-              options={territories.region}
+              options={
+                filters.countryCode
+                  ? regions.filter(
+                      ({ countryCode }) => countryCode === filters.countryCode
+                    )
+                  : regions
+              }
               value={filters.regionId}
+              loading={loading}
               onChange={(regionId) => {
                 const cityMatches =
                   !regionId ||
-                  territories.city.some(
+                  cities.some(
                     ({ id, regionId: cityRegion }) =>
                       id === filters.cityId && cityRegion === regionId
                   )
@@ -135,11 +124,13 @@ export function AnalyticsDashboard({
             <AnalyticsSelect
               label="Город"
               empty="Все города"
-              options={territories.city.filter(
-                ({ regionId }) =>
-                  !filters.regionId || regionId === filters.regionId
+              options={cities.filter(
+                ({ regionId, countryCode }) =>
+                  (!filters.regionId || regionId === filters.regionId) &&
+                  (!filters.countryCode || countryCode === filters.countryCode)
               )}
               value={filters.cityId}
+              loading={loading}
               onChange={(cityId) => applyFilters({ ...filters, cityId })}
             />
           </>
@@ -166,111 +157,41 @@ export function AnalyticsDashboard({
           </button>
         )}
       </div>
+      {result.status === 'error' && (
+        <AnalyticsError
+          message="Не удалось загрузить фильтры и территории."
+          retry={retry}
+        />
+      )}
 
       {comparison ? (
-        <TerritoryComparison
-          key={`${filters.cityId ?? ''}:${filters.regionId ?? ''}`}
-          artists={catalog.artists}
-          territories={territories}
-          filters={filters}
-        />
+        options ? (
+          <TerritoryComparison
+            key={`${filters.cityId ?? ''}:${filters.regionId ?? ''}`}
+            territories={options.territories}
+            filters={filters}
+          />
+        ) : (
+          loading && (
+            <SkeletonStatus
+              className={styles.panel}
+              label="Загружаем территории для сравнения…"
+            >
+              <SkeletonRows count={4} height={35} />
+            </SkeletonStatus>
+          )
+        )
       ) : (
-        <>
-          <dl className={styles.stats}>
-            {stats.map(({ title, value, icon }) => (
-              <div key={title}>
-                <MapIcon name={icon} />
-                <dt>{title}</dt>
-                <dd>{formatCount(value)}</dd>
-              </div>
-            ))}
-          </dl>
-          {total ? (
-            <div className={styles.dashboardGrid}>
-              <AnalyticsPanel
-                title={overview ? 'Музыкальная география' : 'География жанров'}
-                description={
-                  selectedGenre
-                    ? `${selectedGenre.name} · распределение по регионам`
-                    : 'Распределение исполнителей по регионам мира'
-                }
-                action={
-                  <Link
-                    className={styles.textLink}
-                    href={
-                      overview ? PAGES_CONFIG.MAIN : artistCatalogUrl(filters)
-                    }
-                  >
-                    {overview ? 'Подробнее на карте' : 'Все в каталоге'}{' '}
-                    <span aria-hidden="true">→</span>
-                  </Link>
-                }
-              >
-                <GeographyChart geography={geography} regions={regions} />
-              </AnalyticsPanel>
-              {overview && (
-                <AnalyticsPanel
-                  title="Музыкальные жанры"
-                  description="Наиболее представленные направления"
-                  action={
-                    <Link
-                      className={styles.textLink}
-                      href={analyticsUrl({ ...filters, tab: 'genres' })}
-                      scroll={false}
-                    >
-                      География жанров <span aria-hidden="true">→</span>
-                    </Link>
-                  }
-                >
-                  <ul className={styles.genreList}>
-                    {genres.slice(0, 8).map(({ genre, count }) => (
-                      <li key={genre.id}>
-                        <Link
-                          className={styles.textLink}
-                          href={analyticsUrl({
-                            ...filters,
-                            tab: 'genres',
-                            genreId: genre.id,
-                          })}
-                          scroll={false}
-                        >
-                          {genre.name}
-                        </Link>
-                        <CountBar value={count} max={genres[0].count} />
-                        <strong>{formatCount(count)}</strong>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className={styles.note}>
-                    Исполнитель может относиться к нескольким жанрам.
-                  </p>
-                </AnalyticsPanel>
-              )}
-              <TerritoryRanking
-                rows={(rankingLevel === 'city' ? cities : regions).slice(0, 8)}
-                level={rankingLevel}
-                onLevelChange={setRankingLevel}
-                filters={filters}
-              />
-              {overview && (
-                <AnalyticsPanel title="Музыкальное сообщество">
-                  <CommunityChart groups={groups} solo={solo} />
-                </AnalyticsPanel>
-              )}
-            </div>
-          ) : (
-            <p className={styles.empty} role="status">
-              По выбранным фильтрам исполнителей нет.
-            </p>
-          )}
-        </>
+        <AnalyticsOverviewContent
+          filters={filters}
+          overview={tab === 'overview'}
+          genreName={selectedGenre?.name}
+          cities={cities}
+        />
       )}
 
       <p className={styles.source}>
-        <MapIcon name="info" />{' '}
-        {catalog.artists.some(({ isDemo }) => isDemo)
-          ? 'Каталог содержит демонстрационные данные'
-          : 'Данные музыкального каталога'}
+        <MapIcon name="info" /> Данные музыкального каталога
       </p>
     </main>
   )

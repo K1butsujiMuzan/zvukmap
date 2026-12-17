@@ -1,11 +1,10 @@
-import type { Metadata } from 'next'
+import { CitiesDirectory } from '@/components/widgets/Cities/CitiesDirectory'
+import { pageMetadata } from '@/shared/configs/site.config'
 
-import { Cities } from '@/components/widgets/Cities/Cities'
+export const metadata = pageMetadata(
+  '/cities',
+  'Музыкальные города',
+  'Города музыкального каталога, местные исполнители и музыкальные паспорта.'
+)
 
-export const metadata: Metadata = {
-  title: 'Музыкальные города — ZvukMap',
-  description:
-    'Города музыкального каталога, местные исполнители и музыкальные паспорта.',
-}
-
-export default Cities
+export default CitiesDirectory
