@@ -1,6 +1,7 @@
 import type { Tx } from '../session.js';
 import type { MusicBrainzArtist } from '../../integrations/musicbrainz/normalize.js';
 import { nameKey } from './input.js';
+import { missingLifeYears, personLifeYears } from './life-dates.js';
 
 export const sourceCode = 'musicbrainz';
 
@@ -84,6 +85,7 @@ export async function saveArtist(
   tx: Tx,
   item: Exclude<ReturnType<typeof classify>, string>,
   observedAt: Date,
+  writeLifeDates = true,
 ) {
   const { a, kind, from, to } = item;
   const key = { sourceCode, namespace: 'artist_mbid', externalId: a.mbid };
@@ -108,6 +110,21 @@ export async function saveArtist(
   const activeToYear = to ?? old?.activeToYear;
   if (activeFromYear && activeToYear && activeFromYear > activeToYear)
     return 'INVALID_PERIOD';
+  const life =
+    writeLifeDates && kind === 'PERSON'
+      ? personLifeYears(a.lifeSpan, observedAt.getUTCFullYear())
+      : null;
+  const lifeYears =
+    life &&
+    missingLifeYears(
+      {
+        birthYear: old?.birthYear ?? null,
+        deathYear: old?.deathYear ?? null,
+        activeFromYear: activeFromYear ?? null,
+        activeToYear: activeToYear ?? null,
+      },
+      life,
+    );
   const data = {
     sourceCode,
     observedAt,
@@ -117,6 +134,10 @@ export async function saveArtist(
     disambiguation: a.disambiguation ?? old?.disambiguation,
     activeFromYear,
     activeToYear,
+    birthYear:
+      old?.birthYear == null ? (lifeYears?.birthYear ?? undefined) : undefined,
+    deathYear:
+      old?.deathYear == null ? (lifeYears?.deathYear ?? undefined) : undefined,
   };
   const artist = old
     ? await tx.artist.update({ where: { id: old.id }, data })

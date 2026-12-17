@@ -5,6 +5,11 @@ import { z } from 'zod';
 import { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import { priority } from '../importer/photos/snapshot.js';
 import {
+  catalogHistoryStatus,
+  refreshCatalogHistoryBatch,
+  setCatalogHistoryActive,
+} from './catalog-history.js';
+import {
   activateCatalogOrder,
   catalogOrderState,
   refreshCatalogOrderBatch,
@@ -35,13 +40,25 @@ async function main() {
       'interval-ms': { type: 'string', default: '100' },
       status: { type: 'boolean' },
       activate: { type: 'boolean' },
+      'history-status': { type: 'boolean' },
+      'history-refresh': { type: 'boolean' },
+      'history-activate': { type: 'boolean' },
+      'history-rollback': { type: 'boolean' },
       'metric-source': { type: 'string' },
       'metric-platform': { type: 'string' },
       'metric-code': { type: 'string' },
     },
   });
   const connectionString = process.env.DATABASE_URL;
-  if (!connectionString || (values.status && values.activate))
+  const mode = [
+    'status',
+    'activate',
+    'history-status',
+    'history-refresh',
+    'history-activate',
+    'history-rollback',
+  ] as const;
+  if (!connectionString || mode.filter((name) => values[name]).length > 1)
     throw new Error('Invalid arguments or missing DATABASE_URL');
   const requested = [
     values['metric-source'],
@@ -51,7 +68,7 @@ async function main() {
   const metric = requested.every((value) => value === undefined)
     ? undefined
     : z.array(z.string().trim().min(1).max(128)).length(3).parse(requested);
-  if (metric && (values.status || values.activate))
+  if (metric && mode.some((name) => values[name]))
     throw new Error('Choose a metric during refresh');
   const batch = z.coerce.number().int().min(1).max(2000).parse(values.batch);
   const batches = z.coerce
@@ -100,6 +117,25 @@ async function main() {
   }
 
   try {
+    if (values['history-activate'] || values['history-rollback'])
+      await refresh((tx) =>
+        setCatalogHistoryActive(tx, !!values['history-activate']),
+      );
+    if (values['history-refresh']) {
+      for (let iteration = 0; iteration < batches && !stopping; iteration++) {
+        const progress = await refresh((tx) =>
+          refreshCatalogHistoryBatch(tx, batch),
+        );
+        if (iteration % 20 === 0 || !progress.processed)
+          console.log(JSON.stringify(progress));
+        if (progress.phase === 'dirty' && !progress.processed) break;
+        if (pause && !stopping) await delay(pause);
+      }
+    }
+    if (mode.some((name) => name.startsWith('history-') && values[name])) {
+      console.log(JSON.stringify(await catalogHistoryStatus(db)));
+      return;
+    }
     if (values.activate) await write(activateCatalogOrder);
     if (!values.status && !values.activate) {
       const editorial = await priority();

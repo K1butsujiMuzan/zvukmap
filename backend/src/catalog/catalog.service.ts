@@ -108,17 +108,34 @@ async function catalogPage(
   minimum: string | undefined,
   after: CatalogPosition | undefined,
   take: number,
+  historical: boolean,
 ): Promise<ArtistRow[]> {
   if (sort === 'priority') {
     // A full prefix page outranks every substring-only match.
     if (filters.search !== undefined && Number(after?.key?.[0] ?? 0) < 4) {
       const prefix = await tx.$queryRaw<ArtistRow[]>(
-        artistsByPriority(filters, after, take, metric, minimum, true),
+        artistsByPriority(
+          filters,
+          after,
+          take,
+          metric,
+          minimum,
+          true,
+          historical,
+        ),
       );
       if (prefix.length === take) return prefix;
     }
     return tx.$queryRaw<ArtistRow[]>(
-      artistsByPriority(filters, after, take, metric, minimum),
+      artistsByPriority(
+        filters,
+        after,
+        take,
+        metric,
+        minimum,
+        false,
+        historical,
+      ),
     );
   }
   if (sort === 'popularity' && metric) {
@@ -194,16 +211,15 @@ export class CatalogService {
 
     return this.prisma.$transaction(
       async (tx) => {
-        const orderRevision =
+        const order =
           query.sort === undefined ? await activeCatalogOrder(tx) : undefined;
-        const sort =
-          query.sort ?? (orderRevision === undefined ? 'name' : 'priority');
+        const sort = query.sort ?? (order === undefined ? 'name' : 'priority');
+        const historical = order?.historical ?? false;
         const { after, take, finish } = catalogPagination(
           query,
           sort,
-          orderRevision === undefined
-            ? cursorScope
-            : [...cursorScope, orderRevision],
+          order === undefined ? cursorScope : [...cursorScope, order.revision],
+          historical,
         );
         const area = await catalogArea(tx, query);
         if (genreIds.length > 0) {
@@ -239,7 +255,16 @@ export class CatalogService {
           after,
           take,
           (position, size) =>
-            catalogPage(tx, filters, sort, metric, minimum, position, size),
+            catalogPage(
+              tx,
+              filters,
+              sort,
+              metric,
+              minimum,
+              position,
+              size,
+              historical,
+            ),
         );
         const { items, nextCursor } = finish(rows);
         const cards = await catalogCards(tx, items);

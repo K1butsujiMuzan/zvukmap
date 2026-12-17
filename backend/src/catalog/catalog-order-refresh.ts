@@ -1,5 +1,6 @@
 import { mapLinkKinds } from '../analytics/territory-artists.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { drainHistoryQueue } from './catalog-history.js';
 
 const cis = ['ARM', 'AZE', 'KGZ', 'MDA', 'TJK', 'TKM', 'UZB'];
 
@@ -113,6 +114,7 @@ export async function refreshCatalogOrderBatch(
   requestedMetric?: string[],
 ) {
   const state = await catalogOrderState(tx, true);
+  const historical = await drainHistoryQueue(tx, batch);
   await configureEditorial(tx, state.editorialMbids, editorial);
   const metric = await configureMetric(tx, state, requestedMetric);
   let highWater = state.highWater;
@@ -158,7 +160,10 @@ export async function refreshCatalogOrderBatch(
       ) AS batch(id, xid) WHERE d.artist_id = batch.id AND d.changed_xid = batch.xid
     `;
   }
-  return { phase: 'dirty', processed: dirty.length } as const;
+  return {
+    phase: 'dirty',
+    processed: dirty.length + historical.processed,
+  } as const;
 }
 
 export async function activateCatalogOrder(tx: Tx) {

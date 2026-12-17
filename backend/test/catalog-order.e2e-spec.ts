@@ -3,6 +3,12 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { CatalogService } from '../src/catalog/catalog.service.js';
 import type { CatalogQuery } from '../src/catalog/catalog.dto.js';
 import {
+  catalogHistoryStatus,
+  refreshCatalogHistoryBatch,
+  setCatalogHistoryActive,
+} from '../src/catalog/catalog-history.js';
+import { lifeDateRulesVersion } from '../src/importer/musicbrainz/life-dates.js';
+import {
   activateCatalogOrder,
   refreshCatalogOrderBatch,
 } from '../src/catalog/catalog-order-refresh.js';
@@ -20,6 +26,213 @@ describe('Catalog priority (PostgreSQL)', () => {
   }, 30000);
   afterAll(async () => {
     await db?.$disconnect();
+  });
+
+  it('switches historical rank with distinct cursor revisions, and refreshes changed dates', async () => {
+    const rollback = new Error('Rollback history fixtures');
+    await expect(
+      db.$transaction(
+        async (tx) => {
+          const sourceCode = `history-${randomUUID()}`;
+          await tx.dataSource.create({
+            data: { code: sourceCode, name: sourceCode },
+          });
+          const observedAt = new Date();
+          const artist = (name: string, deathYear?: number) =>
+            tx.artist.create({
+              data: {
+                sourceCode,
+                observedAt,
+                kind: 'PERSON',
+                deathYear,
+                name: `${sourceCode} ${name}`,
+                nameKey: `${sourceCode} ${name.toLowerCase()}`,
+              },
+            });
+          const historical = await artist('A', 1949);
+          const boundary = await artist('B', 1950);
+          const unknown = await artist('C');
+          const foreign = await artist('D');
+          const genre = await tx.genre.create({
+            data: { sourceCode, code: sourceCode, name: 'Test', observedAt },
+          });
+          await tx.genreTerm.create({
+            data: {
+              sourceCode,
+              termKey: 'genre',
+              genreId: genre.id,
+              label: genre.name,
+              observedAt,
+            },
+          });
+          await tx.artistGenre.create({
+            data: {
+              artistId: historical.id,
+              sourceCode,
+              termKey: 'genre',
+              observedAt,
+            },
+          });
+          await tx.artistAlias.create({
+            data: {
+              sourceCode,
+              artistId: unknown.id,
+              alias: historical.name,
+              nameKey: historical.nameKey,
+              observedAt,
+            },
+          });
+          await tx.$executeRaw`
+        UPDATE artist_catalog_order SET tier = CASE WHEN artist_id = ${foreign.id} THEN 1 ELSE 0 END,
+          editorial_order = CASE WHEN artist_id = ${historical.id} THEN 1 ELSE 2147483647 END,
+          historical_order = 0
+        WHERE artist_id BETWEEN ${historical.id} AND ${foreign.id}
+      `;
+          await tx.$executeRaw`
+        UPDATE artist_catalog_order_state SET ready = true, revision = 73,
+          historical_active = false, historical_high_water = ${foreign.id},
+          historical_last_artist_id = ${historical.id - 1} WHERE id = 1
+      `;
+          await tx.$executeRaw`DROP INDEX IF EXISTS artist_catalog_order_history_page_idx`;
+          const service = new CatalogService({
+            $transaction: (read: (client: typeof tx) => unknown) => read(tx),
+          } as PrismaService);
+          const query = {
+            genreIds: [],
+            artistKinds: [],
+            q: sourceCode,
+            limit: '1',
+          } satisfies CatalogQuery;
+          const ids = (page: Awaited<ReturnType<CatalogService['list']>>) =>
+            page.items.map(({ id }) => Number(id));
+          const legacy = await service.list(query);
+          expect(ids(legacy)).toEqual([historical.id]);
+          const alphabetical = await service.list({ ...query, sort: 'name' });
+          await expect(setCatalogHistoryActive(tx, true)).rejects.toThrow(
+            'valid page index',
+          );
+          expect(await refreshCatalogHistoryBatch(tx, 2)).toMatchObject({
+            phase: 'initial',
+            processed: 2,
+          });
+          expect(await refreshCatalogHistoryBatch(tx, 2)).toMatchObject({
+            phase: 'initial',
+            processed: 2,
+          });
+          for (let batch = 0; batch < 10; batch++) {
+            if (!(await refreshCatalogHistoryBatch(tx, 2000)).processed) break;
+          }
+          expect(
+            ids(await service.list({ ...query, cursor: legacy.nextCursor! })),
+          ).toEqual([boundary.id]);
+          expect(await catalogHistoryStatus(tx)).toMatchObject({
+            ready: false,
+            indexReady: false,
+          });
+          await tx.$executeRaw`
+        CREATE INDEX artist_catalog_order_history_page_idx
+        ON artist_catalog_order (tier, historical_order, popularity_order, editorial_order, missing_facts, artist_id)
+      `;
+          await tx.importRun.create({
+            data: {
+              kind: 'DETAILS',
+              state: 'COMPLETED',
+              stopCode: 'EOF',
+              rulesVersion: lifeDateRulesVersion,
+              params: { coverage: 'EOF' },
+              createdAt: observedAt,
+              updatedAt: observedAt,
+              finishedAt: observedAt,
+            },
+          });
+          expect(await catalogHistoryStatus(tx)).toMatchObject({
+            ready: true,
+            indexReady: true,
+          });
+          await setCatalogHistoryActive(tx, true);
+          await setCatalogHistoryActive(tx, true);
+          expect(await catalogHistoryStatus(tx)).toMatchObject({
+            active: true,
+            revision: 74,
+          });
+          await expect(
+            service.list({ ...query, cursor: legacy.nextCursor! }),
+          ).rejects.toThrow('Cursor does not match');
+          const first = await service.list(query);
+          const received = ids(first);
+          let next = first.nextCursor;
+          while (next && received.length < 5) {
+            const page = await service.list({ ...query, cursor: next });
+            received.push(...ids(page));
+            next = page.nextCursor;
+          }
+          expect(next).toBeNull();
+          expect(received).toEqual([
+            boundary.id,
+            unknown.id,
+            historical.id,
+            foreign.id,
+          ]);
+          expect(
+            ids(
+              await service.list({ ...query, q: historical.name, limit: '10' }),
+            ),
+          ).toEqual([historical.id, unknown.id]);
+          expect(
+            ids(
+              await service.list({
+                ...query,
+                q: undefined,
+                genreIds: [genre.code],
+              }),
+            ),
+          ).toEqual([historical.id]);
+          expect(
+            ids(
+              await service.list({
+                ...query,
+                sort: 'name',
+                cursor: alphabetical.nextCursor!,
+              }),
+            ),
+          ).toEqual([boundary.id]);
+
+          await tx.artist.update({
+            where: { id: historical.id },
+            data: { deathYear: null },
+          });
+          expect(await catalogHistoryStatus(tx)).toMatchObject({
+            pending: true,
+          });
+          expect(await refreshCatalogHistoryBatch(tx, 10)).toMatchObject({
+            phase: 'dirty',
+            processed: 1,
+          });
+          expect(ids(await service.list(query))).toEqual([historical.id]);
+          await tx.artist.update({
+            where: { id: historical.id },
+            data: { kind: 'GROUP', activeToYear: 1920 },
+          });
+          expect(await refreshCatalogHistoryBatch(tx, 10)).toMatchObject({
+            phase: 'dirty',
+            processed: 1,
+          });
+          expect(ids(await service.list(query))).toEqual([boundary.id]);
+          await setCatalogHistoryActive(tx, false);
+          await setCatalogHistoryActive(tx, false);
+          expect(await catalogHistoryStatus(tx)).toMatchObject({
+            active: false,
+            revision: 75,
+          });
+          await expect(
+            service.list({ ...query, cursor: first.nextCursor! }),
+          ).rejects.toThrow('Cursor does not match');
+          expect(ids(await service.list(query))).toEqual([historical.id]);
+          throw rollback;
+        },
+        { timeout: 30000 },
+      ),
+    ).rejects.toBe(rollback);
   });
 
   it('resumes, gates activation, ranks real observations and editorial hints, and refreshes changed profiles', async () => {

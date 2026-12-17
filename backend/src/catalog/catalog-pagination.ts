@@ -3,7 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 import { positiveInt32 } from '../map/pagination.js';
 import { metricValue } from './catalog.dto.js';
 import type { CatalogQuery, CatalogSort } from './catalog.dto.js';
-import { priorityCursorKey } from './catalog-priority.js';
+import { historicalCursorKey, priorityCursorKey } from './catalog-priority.js';
 
 export interface CatalogPosition {
   id: number;
@@ -14,6 +14,7 @@ export function catalogPagination(
   query: Pick<CatalogQuery, 'limit' | 'cursor'>,
   sort: CatalogSort | 'cityConnection' | 'priority',
   scope: readonly unknown[],
+  historical = false,
 ) {
   const limit = Number(query.limit ?? 50);
   const hash = createHash('sha256')
@@ -36,7 +37,8 @@ export function catalogPagination(
         Buffer.from(key).toString('base64url') !== encoded ||
         (sort === 'name' && Buffer.byteLength(key) > 1024) ||
         (sort === 'cityConnection' && key !== '0' && key !== '1') ||
-        (sort === 'priority' && !priorityCursorKey.test(key)) ||
+        (sort === 'priority' &&
+          !(historical ? historicalCursorKey : priorityCursorKey).test(key)) ||
         (sort === 'popularity' && !metricValue.test(key)))
     ) {
       throw new BadRequestException('Invalid cursor position');

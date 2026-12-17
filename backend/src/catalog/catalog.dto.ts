@@ -57,7 +57,7 @@ export class CatalogQuery extends PickType(CountsQuery, [
   @ApiPropertyOptional({
     enum: catalogSorts,
     description:
-      'Omit for the catalog priority order once its initial calculation is activated. Search relevance comes first when q is present. Before activation the default is name.',
+      'Omit for the catalog priority order once its initial calculation is activated. Search relevance comes first when q is present. After historical ranking is activated, confirmed pre-1950 profiles follow other profiles within each geographic tier. Before the initial calculation is activated the default is name.',
   })
   @ValidateIf((_, value: unknown) => value !== undefined)
   @IsIn(catalogSorts)

@@ -7,8 +7,13 @@ import { classify, saveArtist, sourceCode } from './catalog.js';
 import { buildIndex } from './areas.js';
 import { loadMatcher, type Matcher } from './matcher.js';
 import { GeoBatch, initialGeo } from './geography.js';
-const rulesVersion = 'mb-artist-3';
-const reportableRules = new Set(['mb-artist-1', 'mb-artist-2', rulesVersion]);
+const rulesVersion = 'mb-artist-4';
+const reportableRules = new Set([
+  'mb-artist-1',
+  'mb-artist-2',
+  'mb-artist-3',
+  rulesVersion,
+]);
 const count = z.int().nonnegative();
 export const options = z.strictObject({
   file: z.string().min(1),
@@ -183,6 +188,7 @@ export async function commitBatch(
   rows: Row[],
   observedAt: Date,
   matcher?: Matcher,
+  writeLifeDates = true,
 ) {
   const geo = new GeoBatch(
     matcher ?? (await loadMatcher(tx, new Map())),
@@ -195,7 +201,7 @@ export async function commitBatch(
     const saved =
       typeof result === 'string'
         ? result
-        : await saveArtist(tx, result, observedAt);
+        : await saveArtist(tx, result, observedAt, writeLifeDates);
     const outcome = typeof saved === 'string' ? saved : saved.outcome;
     if (
       typeof saved !== 'string' &&
@@ -246,7 +252,7 @@ export async function runImport(
       typeof input === 'number' ? await write((tx) => load(tx, input)) : null;
     if (saved && !['RUNNING', 'PAUSED'].includes(saved.state))
       throw new Error('NOT_RESUMABLE');
-    if (saved && saved.rulesVersion !== rulesVersion)
+    if (saved && ![rulesVersion, 'mb-artist-3'].includes(saved.rulesVersion))
       throw new Error('RULES_VERSION_CHANGED');
     const config = saved?.params ?? options.parse(input);
     const { file, countries, batch, limit } = config;
@@ -305,6 +311,7 @@ export async function runImport(
             rows,
             new Date(params.observedAt),
             matcher,
+            run.rulesVersion === rulesVersion,
           ),
         );
         rows = [];

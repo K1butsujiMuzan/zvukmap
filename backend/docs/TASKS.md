@@ -46,6 +46,7 @@
 | TASK-039 | [Приоритетная выдача каталога](TASK-039.md) | P0 | DONE | TASK-038 |
 | TASK-040 | [Финальное развёртывание backend](TASK-040.md) | P0 | IN_PROGRESS | TASK-039 |
 | TASK-041 | [Точный подсчёт каталога](TASK-041.md) | P0 | REVIEW | TASK-032, TASK-039 |
+| TASK-042 | [Исторические исполнители в стандартной выдаче](TASK-042.md) | P0 | REVIEW | TASK-039 |
 
 ## Status Legend
 
