@@ -217,9 +217,42 @@ model Artist {
   memberships             ArtistMember[]     @relation("memberMembership")
   artistResources         ArtistResource[]
   artistPopularityMetrics ArtistPopularity[]
+  catalogOrder            ArtistCatalogOrder?
 
   @@index([nameKey, id])
+  @@index([nameKey(ops: raw("text_pattern_ops")), id], map: "artist_name_prefix_idx")
   @@map("artist")
+}
+
+model ArtistCatalogOrder {
+  artistId        Int     @id @map("artist_id")
+  tier            Int     @default(4) @db.SmallInt
+  popularityOrder Decimal @default(1) @map("popularity_order") @db.Decimal(24, 6)
+  editorialOrder  Int     @default(2147483647) @map("editorial_order")
+  missingFacts    Int     @default(3) @map("missing_facts") @db.SmallInt
+  artist          Artist  @relation(fields: [artistId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tier, popularityOrder, editorialOrder, missingFacts, artistId], map: "artist_catalog_order_page_idx")
+  @@map("artist_catalog_order")
+}
+
+model ArtistCatalogOrderState {
+  id             Int      @id
+  highWater      Int?     @map("high_water")
+  lastArtistId   Int      @default(0) @map("last_artist_id")
+  ready          Boolean  @default(false)
+  revision       Int      @default(1)
+  editorialMbids String[] @default([]) @map("editorial_mbids")
+  metric         String[] @default([])
+
+  @@map("artist_catalog_order_state")
+}
+
+model ArtistCatalogOrderDirty {
+  artistId   Int    @id @map("artist_id")
+  changedXid String @map("changed_xid")
+
+  @@map("artist_catalog_order_dirty")
 }
 
 model ArtistAlias {
@@ -233,6 +266,7 @@ model ArtistAlias {
   source     DataSource @relation(fields: [sourceCode], references: [code], onDelete: Restrict, onUpdate: NoAction)
 
   @@id([artistId, sourceCode, alias])
+  @@index([nameKey(ops: raw("text_pattern_ops")), artistId], map: "artist_alias_prefix_idx")
   @@map("artist_alias")
 }
 

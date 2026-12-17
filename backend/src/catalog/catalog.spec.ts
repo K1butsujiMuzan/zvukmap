@@ -51,4 +51,30 @@ describe('catalog search and pagination', () => {
       expect(catalogPagination({ cursor }, sort, []).after).toEqual(position);
     }
   });
+
+  it('binds priority cursors to the ranking revision and rejects invalid integer keys', () => {
+    const position = {
+      id: 8,
+      key: '2:0:-999999999999999999.000001:2147483647:3',
+    };
+    const make = ({ id, key }: typeof position) =>
+      catalogPagination({ limit: '1' }, 'priority', [1]).finish([
+        { id, key },
+        { id: id + 1, key },
+      ]).nextCursor ?? undefined;
+    const cursor = make(position);
+    expect(catalogPagination({ cursor }, 'priority', [1]).after).toEqual(
+      position,
+    );
+    expect(() => catalogPagination({ cursor }, 'priority', [2])).toThrow(
+      'does not match',
+    );
+    expect(() =>
+      catalogPagination(
+        { cursor: make({ ...position, key: '2:0:1:2147483648:3' }) },
+        'priority',
+        [1],
+      ),
+    ).toThrow('Invalid cursor position');
+  });
 });

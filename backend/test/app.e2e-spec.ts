@@ -1773,6 +1773,11 @@ describe('HTTP and authentication (e2e)', () => {
       type: 'string',
       nullable: true,
     });
+    const sort = operation.parameters.find(
+      ({ name }: { name: string }) => name === 'sort',
+    );
+    expect(sort.description).toContain('catalog priority order');
+    expect(sort.schema.enum).toEqual(['name', 'popularity']);
     expect(
       operation.parameters.map(({ name }: { name: string }) => name).sort(),
     ).toEqual([

@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { catalogCards } from './catalog-cards.js';
 import { catalogPagination } from './catalog-pagination.js';
 import type { CatalogPosition } from './catalog-pagination.js';
+import { activeCatalogOrder, artistsByPriority } from './catalog-priority.js';
 import { countPresence, readPresencePage } from './catalog-presence.js';
 import type { ResourceFilters } from './catalog-presence.js';
 import {
@@ -102,12 +103,24 @@ function resourceFilters(query: CatalogQuery): ResourceFilters {
 async function catalogPage(
   tx: Prisma.TransactionClient,
   filters: CatalogFilters,
-  sort: CatalogSort,
+  sort: CatalogSort | 'priority',
   metric: PopularityMetric | undefined,
   minimum: string | undefined,
   after: CatalogPosition | undefined,
   take: number,
 ): Promise<ArtistRow[]> {
+  if (sort === 'priority') {
+    // A full prefix page outranks every substring-only match.
+    if (filters.search !== undefined && Number(after?.key?.[0] ?? 0) < 4) {
+      const prefix = await tx.$queryRaw<ArtistRow[]>(
+        artistsByPriority(filters, after, take, metric, minimum, true),
+      );
+      if (prefix.length === take) return prefix;
+    }
+    return tx.$queryRaw<ArtistRow[]>(
+      artistsByPriority(filters, after, take, metric, minimum),
+    );
+  }
   if (sort === 'popularity' && metric) {
     const rows =
       after?.key === null
@@ -154,7 +167,6 @@ export class CatalogService {
     const search = query.q === undefined ? undefined : nameKey(query.q);
     const genreIds = [...new Set(query.genreIds)].sort();
     const artistKinds = [...new Set(query.artistKinds)].sort();
-    const sort = query.sort ?? 'name';
     const metric = popularityMetric(query);
     const resources = resourceFilters(query);
     const hasRecordings =
@@ -165,7 +177,7 @@ export class CatalogService {
       query.minPopularity === undefined
         ? undefined
         : new Prisma.Decimal(query.minPopularity).toFixed();
-    const { after, take, finish } = catalogPagination(query, sort, [
+    const cursorScope = [
       search,
       query.countryCode,
       query.regionId,
@@ -178,10 +190,21 @@ export class CatalogService {
       ...(hasRecordings === undefined && !resources.length
         ? []
         : [[hasRecordings, resources]]),
-    ]);
+    ];
 
     return this.prisma.$transaction(
       async (tx) => {
+        const orderRevision =
+          query.sort === undefined ? await activeCatalogOrder(tx) : undefined;
+        const sort =
+          query.sort ?? (orderRevision === undefined ? 'name' : 'priority');
+        const { after, take, finish } = catalogPagination(
+          query,
+          sort,
+          orderRevision === undefined
+            ? cursorScope
+            : [...cursorScope, orderRevision],
+        );
         const area = await catalogArea(tx, query);
         if (genreIds.length > 0) {
           const knownGenres = await tx.genre.count({

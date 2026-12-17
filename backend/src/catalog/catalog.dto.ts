@@ -54,7 +54,11 @@ export class CatalogQuery extends PickType(CountsQuery, [
   @Matches(identifier)
   cityId?: string;
 
-  @ApiPropertyOptional({ enum: catalogSorts, default: 'name' })
+  @ApiPropertyOptional({
+    enum: catalogSorts,
+    description:
+      'Omit for the catalog priority order once its initial calculation is activated. Search relevance comes first when q is present. Before activation the default is name.',
+  })
   @ValidateIf((_, value: unknown) => value !== undefined)
   @IsIn(catalogSorts)
   sort?: CatalogSort;
