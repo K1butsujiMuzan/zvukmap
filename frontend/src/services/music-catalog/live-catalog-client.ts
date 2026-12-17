@@ -17,6 +17,7 @@ import type {
   MusicRelease,
   MusicTrack,
 } from '@/shared/types/music-catalog'
+import type { TourPartner, TourStop } from '@/shared/types/tours'
 import { artistCatalogQuery } from '@/utils/artist-catalog-url'
 
 export class CatalogRequestError extends Error {
@@ -68,6 +69,36 @@ export function getCatalogOptions(signal: AbortSignal) {
   return request<CatalogFilterOptions>('filters', signal)
 }
 
+export function getTourGenres(signal: AbortSignal) {
+  return request<CatalogOption[]>('tours/genres', signal)
+}
+
+export function getTourCounts(signal: AbortSignal) {
+  return request<CatalogMapCount[]>('tours/counts', signal)
+}
+
+export function getTourPreview(query: string, signal: AbortSignal) {
+  return request<TourStop[]>(
+    'tours/preview',
+    signal,
+    new URLSearchParams(query)
+  )
+}
+
+export function getTourPartners(
+  cityId: string,
+  query: string,
+  cursor: string | undefined,
+  signal: AbortSignal
+) {
+  const params = new URLSearchParams(query)
+  if (cursor) params.set('cursor', cursor)
+  return request<CatalogPage<TourPartner>>(
+    `tours/partners/${encodeURIComponent(cityId)}`,
+    signal,
+    params
+  )
+}
 export function getAnalyticsOptions(signal: AbortSignal) {
   return request<AnalyticsOptions>('analytics/options', signal)
 }

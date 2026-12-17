@@ -16,12 +16,15 @@ import {
   getCatalogTerritoryStats,
   getGenreMapCounts,
   getGenreSummary,
+  getTourPreview,
   listArtistRecordings,
   listArtistReleases,
   listAnalyticsMapCounts,
   listCatalogArtists,
   listCatalogCities,
   listReleaseTracks,
+  listTourGenres,
+  listTourPartners,
 } from './live-catalog-api'
 
 function json(data: unknown, status = 200) {
@@ -95,6 +98,27 @@ export async function getLiveCatalogResponse(
           return json(await getAnalyticsRankings(filters, level, 8))
         return json(
           await compareAnalyticsTerritories(filters, level, params.getAll('id'))
+        )
+      }
+    }
+
+    if (section === 'tours') {
+      const [, action, cityId] = resource
+      if (resource.length === 2) {
+        if (action === 'genres') return json(await listTourGenres())
+        if (action === 'counts')
+          return json(await listAnalyticsMapCounts({}, 'city'))
+        if (action === 'preview')
+          return json(await getTourPreview(params.getAll('city')))
+      }
+      if (resource.length === 3 && action === 'partners' && cityId) {
+        return json(
+          await listTourPartners(
+            cityId,
+            readArtistFilters(params),
+            params.get('q') ?? '',
+            cursor
+          )
         )
       }
     }

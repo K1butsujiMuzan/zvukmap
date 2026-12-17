@@ -532,7 +532,7 @@ html:has(.planner) {
   margin: 0;
   font-size: 13px;
 
-  div {
+  > div {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
@@ -628,6 +628,17 @@ html:has(.planner) {
 
   > ul {
     padding: 0 7px 7px;
+  }
+}
+
+.partnerStatus {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 0 7px 7px;
+
+  > button {
+    justify-self: start;
   }
 }
 

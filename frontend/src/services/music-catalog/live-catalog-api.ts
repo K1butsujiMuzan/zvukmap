@@ -29,7 +29,9 @@ import type {
   MusicRelease,
   MusicTrack,
 } from '@/shared/types/music-catalog'
+import type { TourPartner, TourStop } from '@/shared/types/tours'
 import { hasAvailabilityFilters } from '@/utils/filter-artists'
+import { MAX_TOUR_STOPS } from '@/utils/tour-url'
 
 const CATALOG_PAGE_SIZE = 12
 const MEDIA_PAGE_SIZE = 16
@@ -140,12 +142,17 @@ export class CatalogApiError extends Error {
 async function getApiData<T>(
   path: string,
   params = new URLSearchParams(),
-  revalidate?: number
+  revalidate?: number,
+  body?: string
 ) {
   const url = apiUrl(`/api/${path}`)
   url.search = params.toString()
   const response = await fetch(url, {
-    headers: { Accept: 'application/json' },
+    headers: {
+      Accept: 'application/json',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(body ? { method: 'POST', body } : {}),
     signal: AbortSignal.timeout(12_000),
     ...(revalidate ? { next: { revalidate } } : { cache: 'no-store' }),
   })
@@ -600,6 +607,67 @@ export function listCatalogCityCounts(cursor?: string) {
 
 function listCatalogGenres() {
   return readDirectory<CatalogOption>('genres')
+}
+
+export async function listTourGenres() {
+  return toOptions(await listCatalogGenres())
+}
+
+type TourPreview = {
+  stops: {
+    area: { id: string; name: string; coordinates: TourStop['coordinates'] }
+    artistCount: number | null
+  }[]
+}
+
+export async function getTourPreview(ids: string[]): Promise<TourStop[]> {
+  if (!ids.length || ids.length > MAX_TOUR_STOPS) throw new CatalogApiError(400)
+  ids.forEach(areaId)
+  const { stops } = await getApiData<TourPreview>(
+    'tours/preview',
+    undefined,
+    undefined,
+    JSON.stringify({ cityIds: ids })
+  )
+  return stops.map(({ area, artistCount }) => ({ ...area, artistCount }))
+}
+
+type ApiTourPartner = Pick<
+  ApiArtist,
+  'id' | 'name' | 'kind' | 'genres' | 'links'
+> &
+  Pick<TourPartner, 'cityMatch'>
+
+export async function listTourPartners(
+  cityId: string,
+  filters: ArtistFilters,
+  query: string,
+  cursor?: string
+): Promise<CatalogPage<TourPartner>> {
+  const params = analyticsParams({
+    genreId: filters.genreId,
+    kind: filters.kind,
+  })
+  params.set('limit', filters.hasSocialLinks ? '50' : '12')
+  if (filters.hasProfessionalContacts) params.set('hasContacts', 'true')
+  if (query.trim()) params.set('q', query.trim().slice(0, 128))
+  if (cursor) params.set('cursor', cursor)
+  const page = await getApiData<CatalogPage<ApiTourPartner>>(
+    `tours/cities/${areaId(cityId)}/partners`,
+    params
+  )
+  return {
+    items: page.items
+      .map((entry) => ({
+        ...mapArtist({ ...entry, geography: [] }),
+        cityMatch: entry.cityMatch,
+      }))
+      .filter(
+        ({ socialLinks }) =>
+          !filters.hasSocialLinks || Boolean(socialLinks?.length)
+      ),
+    nextCursor: page.nextCursor,
+  }
 }
 
 export async function findCatalogGenre(id: string) {

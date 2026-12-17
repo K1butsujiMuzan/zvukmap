@@ -33,7 +33,9 @@ export function SkeletonStatus({
   children: ReactNode
 }) {
   return (
-    <div className={className}>
+    <div
+      className={className ? `${styles.status} ${className}` : styles.status}
+    >
       <span className="visually-hidden" role="status">
         {label}
       </span>

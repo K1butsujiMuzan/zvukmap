@@ -10,6 +10,8 @@ import styles from './Tours.module.scss'
 export function TourFilters({
   route,
   genres,
+  genresLoading,
+  retryGenres,
   filters,
   distance,
   onChange,
@@ -17,6 +19,8 @@ export function TourFilters({
 }: {
   route: readonly TourCity[]
   genres: readonly MusicGenre[]
+  genresLoading: boolean
+  retryGenres?: () => void
   filters: ArtistFilters
   distance: string
   onChange: (filters: ArtistFilters) => void
@@ -46,6 +50,7 @@ export function TourFilters({
           label="Музыкальный жанр"
           showLabel
           value={filters.genreId}
+          loading={genresLoading}
           options={[{ id: undefined, name: 'Все жанры' }, ...genres]}
           onChange={(genreId) => onChange({ ...filters, genreId })}
         />
@@ -92,6 +97,18 @@ export function TourFilters({
           onChange={(cityId) => onChange({ ...filters, cityId })}
         />
       </div>
+      {retryGenres && (
+        <p className={styles.muted} role="status">
+          Жанры не загрузились.{' '}
+          <button
+            type="button"
+            className={styles.textButton}
+            onClick={retryGenres}
+          >
+            Повторить
+          </button>
+        </p>
+      )}
       <div className={styles.filterFlags}>
         <label>
           <input
