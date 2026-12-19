@@ -1,2 +1,49 @@
-.idea
-AGENTS.md
+
+# Dependencies
+**/node_modules/
+
+# Build
+**/dist/
+**/build/
+**/.next/
+**/.turbo/
+**/.cache/
+
+# Environment
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+
+# Logs
+**/logs/
+**/*.log
+
+# Testing
+**/coverage/
+
+# Local data
+**/postgres_data/
+**/tmp/
+**/temp/
+
+# IDE and OS
+**/.idea/
+.DS_Store
+Thumbs.db
+
+# Prisma generated client
+/backend/src/generated/prisma/
+
+# TypeScript build cache
+**/*.tsbuildinfo
+
+# MusicBrainz dumps
+/backend/data/musicbrainz/dumps/
+
+# Local agent instructions
+/AGENTS.md
+/frontend/**/AGENTS.md
+
+# Backend agent instructions must be tracked
+!/backend/AGENTS.md
